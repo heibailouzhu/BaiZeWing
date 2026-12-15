@@ -1,0 +1,16 @@
+{
+  "page": {
+    "title": "Protokolle"
+  },
+  "actions": {
+    "showDescending": "Neueste zuerst",
+    "showAscending": "Älteste zuerst",
+    "exportDiagnostic": "Export Diagnostics"
+  },
+  "feedback": {
+    "diagnostic": {
+      "exported": "Diagnostics exported (redacted, safe to share)",
+      "exportFailed": "Failed to export diagnostics"
+    }
+  }
+}

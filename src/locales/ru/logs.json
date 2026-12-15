@@ -1,0 +1,16 @@
+{
+  "page": {
+    "title": "Логи"
+  },
+  "actions": {
+    "showDescending": "Сначала новые",
+    "showAscending": "Сначала старые",
+    "exportDiagnostic": "Export Diagnostics"
+  },
+  "feedback": {
+    "diagnostic": {
+      "exported": "Diagnostics exported (redacted, safe to share)",
+      "exportFailed": "Failed to export diagnostics"
+    }
+  }
+}

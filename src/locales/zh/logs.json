@@ -1,0 +1,16 @@
+{
+  "page": {
+    "title": "日志"
+  },
+  "actions": {
+    "showDescending": "按时间倒序",
+    "showAscending": "按时间正序",
+    "exportDiagnostic": "导出诊断包"
+  },
+  "feedback": {
+    "diagnostic": {
+      "exported": "诊断包已导出（已脱敏，可放心发送）",
+      "exportFailed": "诊断包导出失败"
+    }
+  }
+}

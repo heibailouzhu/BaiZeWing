@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>白泽 · 机场客户端 v1.0 原型</title>
+<style>
+  :root{
+    --bg:#0f1420; --panel:#161d2e; --panel2:#1c2540; --line:#26314f;
+    --txt:#e8ecf5; --dim:#8b96b3; --acc:#5b8cff; --ok:#3ddc84; --warn:#ffb224; --bad:#ff5d5d;
+    --radius:12px;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{background:#05070d;color:var(--txt);font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+       display:flex;justify-content:center;align-items:center;min-height:100vh;padding:24px}
+  .proto-note{position:fixed;top:10px;left:50%;transform:translateX(-50%);font-size:12px;color:var(--dim);
+    background:#11182b;border:1px solid var(--line);padding:6px 14px;border-radius:20px;z-index:99}
+  .window{width:1060px;height:680px;background:var(--bg);border:1px solid var(--line);border-radius:16px;
+    display:flex;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.6)}
+  /* 侧边栏 */
+  .side{width:210px;background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:18px 12px}
+  .brand{display:flex;align-items:center;gap:10px;padding:4px 8px 18px}
+  .logo{width:36px;height:36px;border-radius:10px;background:linear-gradient(135deg,#5b8cff,#9b6bff);
+    display:flex;align-items:center;justify-content:center;font-weight:800;font-size:18px}
+  .brand b{font-size:16px}.brand small{display:block;color:var(--dim);font-size:11px;font-weight:400}
+  .nav{display:flex;flex-direction:column;gap:4px}
+  .nav button{background:none;border:none;color:var(--dim);text-align:left;padding:10px 12px;border-radius:9px;
+    font-size:14px;cursor:pointer;display:flex;gap:10px;align-items:center;transition:.15s}
+  .nav button:hover{background:var(--panel2);color:var(--txt)}
+  .nav button.on{background:var(--panel2);color:var(--txt);box-shadow:inset 2px 0 0 var(--acc)}
+  .side .ver{margin-top:auto;padding:10px;font-size:11px;color:var(--dim)}
+  /* 主区 */
+  .main{flex:1;display:flex;flex-direction:column;min-width:0}
+  .topbar{height:56px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:14px;padding:0 22px}
+  .dot{width:10px;height:10px;border-radius:50%;background:var(--ok);box-shadow:0 0 8px var(--ok)}
+  .dot.off{background:var(--bad);box-shadow:0 0 8px var(--bad)}
+  .topbar .st{font-size:14px}
+  .traffic{margin-left:auto;display:flex;gap:18px;font-size:12px;color:var(--dim)}
+  .traffic b{color:var(--txt);font-weight:600}
+  .content{flex:1;overflow-y:auto;padding:22px}
+  .page{display:none}.page.on{display:block;animation:fade .2s}
+  @keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1}}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:18px;margin-bottom:16px}
+  .card h3{font-size:14px;margin-bottom:14px;color:var(--txt)}
+  .row{display:flex;align-items:center;gap:12px}
+  .pills{display:flex;background:var(--panel2);border-radius:10px;padding:4px;gap:4px}
+  .pills button{border:none;background:none;color:var(--dim);padding:8px 22px;border-radius:7px;font-size:13px;cursor:pointer}
+  .pills button.on{background:var(--acc);color:#fff}
+  .switch{position:relative;width:44px;height:24px;background:var(--panel2);border-radius:20px;cursor:pointer;transition:.2s;border:1px solid var(--line)}
+  .switch::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#8b96b3;transition:.2s}
+  .switch.on{background:var(--acc)}.switch.on::after{left:22px;background:#fff}
+  .lbl{font-size:13px;color:var(--dim)}
+  .btn{background:var(--acc);color:#fff;border:none;padding:9px 20px;border-radius:9px;font-size:13px;cursor:pointer}
+  .btn:hover{filter:brightness(1.1)}
+  .btn.ghost{background:var(--panel2);color:var(--txt);border:1px solid var(--line)}
+  /* 节点 */
+  .group{margin-bottom:14px}
+  .group>h4{font-size:13px;color:var(--dim);margin-bottom:8px;display:flex;justify-content:space-between;align-items:center}
+  .node{display:flex;align-items:center;gap:12px;background:var(--panel2);border:1px solid var(--line);
+    border-radius:9px;padding:10px 14px;margin-bottom:8px;cursor:pointer;transition:.15s}
+  .node:hover{border-color:var(--acc)}
+  .node.sel{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
+  .node .nm{flex:1;font-size:13px}
+  .tag{font-size:11px;background:#2a3555;color:#9db4ff;padding:2px 8px;border-radius:6px}
+  .ping{font-size:12px;color:var(--ok);min-width:64px;text-align:right}
+  .ping.slow{color:var(--warn)}.ping.bad{color:var(--bad)}.ping.na{color:var(--dim)}
+  /* 订阅 */
+  .sub-url{font-size:12px;color:var(--dim);background:var(--panel2);padding:8px 12px;border-radius:8px;
+    margin:10px 0;word-break:break-all;font-family:monospace}
+  .bar{height:8px;background:var(--panel2);border-radius:6px;overflow:hidden;margin:8px 0}
+  .bar i{display:block;height:100%;background:linear-gradient(90deg,#5b8cff,#9b6bff);border-radius:6px}
+  .meta{display:flex;gap:24px;font-size:12px;color:var(--dim);margin-top:8px}
+  .meta b{color:var(--txt)}
+  .input{flex:1;background:var(--panel2);border:1px solid var(--line);color:var(--txt);border-radius:9px;
+    padding:10px 14px;font-size:13px;outline:none}
+  .input:focus{border-color:var(--acc)}
+  /* 规则/日志 */
+  .rule{display:flex;justify-content:space-between;font-size:13px;padding:9px 4px;border-bottom:1px solid var(--line)}
+  .rule:last-child{border:none}.rule span{color:var(--dim);font-size:12px}
+  .logbox{background:#0a0e18;border:1px solid var(--line);border-radius:9px;padding:14px;font-family:monospace;
+    font-size:12px;height:380px;overflow-y:auto;line-height:1.7}
+  .logbox .t{color:var(--dim)}.logbox .ok{color:var(--ok)}.logbox .inf{color:#9db4ff}
+  .setrow{display:flex;align-items:center;justify-content:space-between;padding:13px 4px;border-bottom:1px solid var(--line)}
+  .setrow:last-child{border:none}.setrow .t{font-size:14px}.setrow .d{font-size:12px;color:var(--dim);margin-top:3px}
+  select.input{flex:0 0 180px}
+  .toast{position:fixed;bottom:30px;left:50%;transform:translateX(-50%) translateY(20px);background:#1c2540;
+    border:1px solid var(--acc);padding:10px 22px;border-radius:10px;font-size:13px;opacity:0;transition:.25s;z-index:99}
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+</style>
+</head>
+<body>
+<div class="proto-note">🖥️ 可交互原型 · 白泽机场客户端 v1.0（品牌名为占位，可替换）· 点击左侧导航切换页面</div>
+<div class="window">
+  <div class="side">
+    <div class="brand"><div class="logo">白</div><div><b>白泽</b><small>v1.0.0 · mihomo</small></div></div>
+    <div class="nav">
+      <button class="on" data-p="proxy">🌐 代理</button>
+      <button data-p="sub">🔗 订阅</button>
+      <button data-p="rule">📋 规则</button>
+      <button data-p="log">🧾 日志</button>
+      <button data-p="set">⚙️ 设置</button>
+    </div>
+    <div class="ver">内核 mihomo v1.19.x<br>上游 fork 自 Clash Verge Rev</div>
+  </div>
+  <div class="main">
+    <div class="topbar">
+      <div class="dot" id="dot"></div><div class="st" id="stText">运行中 · 规则模式</div>
+      <div class="traffic"><span>↑ <b id="up">1.2</b> MB/s</span><span>↓ <b id="down">8.6</b> MB/s</span></div>
+    </div>
+    <div class="content">
+      <!-- 代理 -->
+      <div class="page on" id="p-proxy">
+        <div class="card"><div class="row" style="justify-content:space-between">
+          <div class="row"><span class="lbl">代理模式</span>
+            <div class="pills" id="modePills">
+              <button class="on" data-m="规则模式">规则</button><button data-m="全局模式">全局</button><button data-m="直连模式">直连</button>
+            </div></div>
+          <div class="row"><span class="lbl">系统代理</span><div class="switch on" id="sysProxy"></div></div>
+          <div class="row"><span class="lbl">TUN 模式</span><div class="switch" id="tun"></div></div>
+        </div></div>
+        <div class="card"><div class="row" style="justify-content:space-between">
+          <h3 style="margin:0">节点</h3><button class="btn ghost" id="testAll">⚡ 全部测速</button></div>
+          <div style="height:12px"></div>
+          <div class="group"><h4>🚀 自动选择 <span class="lbl">url-test · 每 300s</span></h4><div id="gAuto"></div></div>
+          <div class="group"><h4>🌏 香港节点</h4><div id="gHK"></div></div>
+          <div class="group"><h4>🌎 美国节点</h4><div id="gUS"></div></div>
+          <div class="group"><h4>🌍 日本节点</h4><div id="gJP"></div></div>
+        </div>
+      </div>
+      <!-- 订阅 -->
+      <div class="page" id="p-sub">
+        <div class="card"><h3>当前订阅</h3>
+          <div class="row" style="justify-content:space-between"><b>老祖的订阅</b><button class="btn" id="updSub">🔄 更新订阅</button></div>
+          <div class="sub-url">https://xboard.example.com/api/v1/client/subscribe?token=••••••••</div>
+          <div class="row" style="justify-content:space-between"><span class="lbl">已用 128.4 GB / 共 500 GB</span><span class="lbl">25.7%</span></div>
+          <div class="bar"><i style="width:25.7%"></i></div>
+          <div class="meta"><span>到期时间 <b>2027-10-12</b></span><span>剩余 <b>365 天</b></span><span>上次更新 <b id="lastUpd">10 分钟前</b></span></div>
+        </div>
+        <div class="card"><h3>添加订阅</h3>
+          <div class="row"><input class="input" id="newSub" placeholder="粘贴 XBoard 订阅链接（https://…）"><button class="btn" id="addSub">导入</button></div>
+          <div class="lbl" style="margin-top:10px">支持 Clash YAML 订阅；链接仅保存在本地，不会上传。</div>
+        </div>
+      </div>
+      <!-- 规则 -->
+      <div class="page" id="p-rule">
+        <div class="card"><h3>生效规则 <span class="lbl">（默认规则集 · 大陆直连 / 其余代理）</span></h3>
+          <div class="rule"><span>GEOSITE, cn</span><span>DIRECT · 12,408 条</span></div>
+          <div class="rule"><span>GEOIP, cn</span><span>DIRECT · 8,912 条</span></div>
+          <div class="rule"><span>GEOSITE, apple-cn / microsoft-cn</span><span>DIRECT</span></div>
+          <div class="rule"><span>GEOSITE, openai / youtube / netflix…</span><span>PROXY</span></div>
+          <div class="rule"><span>MATCH（其余）</span><span>PROXY</span></div>
+        </div>
+        <div class="card"><h3>规则来源</h3>
+          <div class="meta"><span>规则集 <b>Loyalsoldier / v2fly-ruleset</b></span><span>更新 <b>每天自动</b></span></div>
+        </div>
+      </div>
+      <!-- 日志 -->
+      <div class="page" id="p-log">
+        <div class="card"><div class="row" style="justify-content:space-between">
+          <h3 style="margin:0">连接日志</h3><button class="btn ghost" id="expDiag">📦 导出诊断包</button></div>
+          <div style="height:12px"></div><div class="logbox" id="logbox"></div></div>
+      </div>
+      <!-- 设置 -->
+      <div class="page" id="p-set">
+        <div class="card"><h3>通用</h3>
+          <div class="setrow"><div><div class="t">开机自启动</div><div class="d">登录系统后自动启动并最小化到托盘</div></div><div class="switch on"></div></div>
+          <div class="setrow"><div><div class="t">静默启动</div><div class="d">启动时不显示主窗口</div></div><div class="switch on"></div></div>
+          <div class="setrow"><div><div class="t">订阅自动更新</div><div class="d">每 24 小时自动更新一次</div></div><div class="switch on"></div></div>
+          <div class="setrow"><div><div class="t">主题</div></div><select class="input"><option>深色</option><option>浅色</option><option>跟随系统</option></select></div>
+          <div class="setrow"><div><div class="t">语言</div></div><select class="input"><option>简体中文</option><option>English</option></select></div>
+        </div>
+        <div class="card"><h3>版本</h3>
+          <div class="setrow"><div><div class="t">客户端版本</div><div class="d">v1.0.0</div></div><button class="btn ghost" id="chkUpd">检查更新</button></div>
+          <div class="setrow"><div><div class="t">内核版本</div><div class="d">mihomo v1.19.30（随客户端打包）</div></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+const $=s=>document.querySelector(s), $$=s=>document.querySelectorAll(s);
+function toast(m){const t=$("#toast");t.textContent=m;t.classList.add("show");clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove("show"),2200)}
+// 导航
+$$(".nav button").forEach(b=>b.onclick=()=>{$$(".nav button").forEach(x=>x.classList.remove("on"));b.classList.add("on");
+  $$(".page").forEach(p=>p.classList.remove("on"));$("#p-"+b.dataset.p).classList.add("on")});
+// 开关
+$$(".switch").forEach(s=>s.onclick=e=>{e.stopPropagation();s.classList.toggle("on")});
+$("#tun").onclick=e=>{e.stopPropagation();const s=$("#tun");s.classList.toggle("on");
+  toast(s.classList.contains("on")?"TUN 模式已开启：虚拟网卡接管全部流量":"TUN 模式已关闭")};
+$("#sysProxy").onclick=e=>{e.stopPropagation();const s=$("#sysProxy");s.classList.toggle("on");
+  const on=s.classList.contains("on");$("#dot").classList.toggle("off",!on);
+  $("#stText").textContent=on?("运行中 · "+curMode):"已停止";toast(on?"系统代理已开启":"系统代理已关闭")};
+// 模式
+let curMode="规则模式";
+$$("#modePills button").forEach(b=>b.onclick=()=>{$$("#modePills button").forEach(x=>x.classList.remove("on"));
+  b.classList.add("on");curMode=b.dataset.m;$("#stText").textContent="运行中 · "+curMode;toast("已切换到"+curMode)});
+// 节点
+const nodes=[
+ {g:"gAuto",n:"HK-01 · Hysteria2",t:"HY2"},{g:"gAuto",n:"US-02 · VLESS+REALITY",t:"VLESS"},
+ {g:"gHK",n:"HK-01 · Hysteria2",t:"HY2"},{g:"gHK",n:"HK-02 · Trojan",t:"Trojan"},{g:"gHK",n:"HK-03 · VLESS",t:"VLESS"},
+ {g:"gUS",n:"US-01 · VLESS+REALITY",t:"VLESS"},{g:"gUS",n:"US-02 · VLESS+REALITY",t:"VLESS"},{g:"gUS",n:"US-03 · Trojan",t:"Trojan"},
+ {g:"gJP",n:"JP-01 · VLESS",t:"VLESS"},{g:"gJP",n:"JP-02 · SS",t:"SS"}];
+const lat={};let selNode="HK-01 · Hysteria2";
+function renderNodes(){$("#gAuto").innerHTML="";$("#gHK").innerHTML="";$("#gUS").innerHTML="";$("#gJP").innerHTML="";
+  nodes.forEach(o=>{const d=document.createElement("div");d.className="node"+(o.n===selNode?" sel":"");
+    const v=lat[o.n];let pc="na",pt="--";
+    if(v==="…"){pc="na";pt="测速中…"}else if(v!=null){pt=v+" ms";pc=v<150?"":v<350?"slow":"bad"}
+    d.innerHTML=`<div class="nm">${o.n}</div><span class="tag">${o.t}</span><div class="ping ${pc}">${pt}</div>`;
+    d.onclick=()=>{selNode=o.n;renderNodes();toast("已切换节点："+o.n)};
+    $("#"+o.g).appendChild(d)})}
+renderNodes();
+$("#testAll").onclick=()=>{nodes.forEach(o=>lat[o.n]="…");renderNodes();toast("开始测速…");
+  let i=0;const iv=setInterval(()=>{const o=nodes[i];lat[o.n]=Math.floor(30+Math.random()*380);
+    renderNodes();if(++i>=nodes.length){clearInterval(iv);toast("测速完成")}},280)};
+// 流量跳动
+setInterval(()=>{$("#up").textContent=(Math.random()*3).toFixed(1);$("#down").textContent=(4+Math.random()*14).toFixed(1)},1500);
+// 订阅
+$("#updSub").onclick=()=>{toast("正在更新订阅…");setTimeout(()=>{$("#lastUpd").textContent="刚刚";toast("订阅更新成功，9 个节点")},1200)};
+$("#addSub").onclick=()=>{const v=$("#newSub").value.trim();
+  if(!v.startsWith("http"))return toast("订阅链接格式不正确");
+  $("#newSub").value="";toast("订阅导入成功")};
+// 日志
+const lb=$("#logbox");const tmpl=["TCP 连接 music.163.com → DIRECT","TLS 握手 api.openai.com → PROXY [US-02]",
+ "UDP youtube.com → PROXY [HK-01]","DNS 查询 cdn.jsdelivr.net → 223.5.5.5","节点 HK-03 超时，自动剔除"];
+function log(m,c){const d=document.createElement("div");d.innerHTML=`<span class="t">[${new Date().toLocaleTimeString()}]</span> <span class="${c}">${m}</span>`;
+  lb.appendChild(d);lb.scrollTop=lb.scrollHeight;while(lb.children.length>60)lb.removeChild(lb.firstChild)}
+log("mihomo 内核启动成功 v1.19.30","ok");log("加载订阅：9 个节点，4 个分组","inf");
+setInterval(()=>log(tmpl[Math.floor(Math.random()*tmpl.length)],Math.random()>.5?"inf":""),2600);
+$("#expDiag").onclick=()=>toast("诊断包已导出（已脱敏，可放心发送）");
+$("#chkUpd").onclick=()=>toast("当前已是最新版本 v1.0.0");
+</script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+{
+  "page": {
+    "title": "Logs"
+  },
+  "actions": {
+    "showDescending": "Mais recentes primeiro",
+    "showAscending": "Mais antigos primeiro",
+    "exportDiagnostic": "Export Diagnostics"
+  },
+  "feedback": {
+    "diagnostic": {
+      "exported": "Diagnostics exported (redacted, safe to share)",
+      "exportFailed": "Failed to export diagnostics"
+    }
+  }
+}

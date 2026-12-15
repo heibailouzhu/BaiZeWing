@@ -1,0 +1,16 @@
+{
+  "page": {
+    "title": "Günlükler"
+  },
+  "actions": {
+    "showDescending": "Önce en yeni",
+    "showAscending": "Önce en eski",
+    "exportDiagnostic": "Export Diagnostics"
+  },
+  "feedback": {
+    "diagnostic": {
+      "exported": "Diagnostics exported (redacted, safe to share)",
+      "exportFailed": "Failed to export diagnostics"
+    }
+  }
+}

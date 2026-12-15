@@ -1,0 +1,93 @@
+name: Build BaizeWing
+
+# 白泽客户端打包流水线：手动触发或推 v* tag 时，构建 Windows + macOS 安装包
+# 产物在 Actions 运行页的 Artifacts 里下载（未签名：Mac 首次右键打开，Win 点“仍要运行”）
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+env:
+  CARGO_INCREMENTAL: 0
+  RUST_BACKTRACE: short
+  HUSKY: 0
+
+jobs:
+  build:
+    name: Build (${{ matrix.label }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            label: Windows x64
+            artifact: BaizeWing-Windows-x64
+            bundle-path: target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            label: macOS Apple Silicon
+            artifact: BaizeWing-macOS-arm64
+            bundle-path: target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
+          - os: macos-latest
+            target: x86_64-apple-darwin
+            label: macOS Intel
+            artifact: BaizeWing-macOS-x64
+            bundle-path: target/x86_64-apple-darwin/release/bundle/dmg/*.dmg
+
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: '1.99.0'
+          targets: ${{ matrix.target }}
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          prefix-key: 'v1-rust'
+          key: 'baizewing-${{ matrix.os }}-${{ matrix.target }}'
+          workspaces: |
+            . -> target
+          cache-all-crates: true
+
+      - name: Install Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          run_install: false
+
+      - name: Install deps and prebuild (mihomo core)
+        run: |
+          pnpm i --frozen-lockfile
+          pnpm run prebuild ${{ matrix.target }}
+
+      - name: Tauri build
+        uses: tauri-apps/tauri-action@v0
+        env:
+          NODE_OPTIONS: '--max_old_space_size=4096'
+          # 未签名构建：Mac ad-hoc 签名，关闭 updater 产物（无签名密钥）
+          APPLE_SIGNING_IDENTITY: '-'
+        with:
+          tauriScript: pnpm
+          args: --target ${{ matrix.target }} --config '{"bundle":{"createUpdaterArtifacts":false}}'
+
+      - name: Upload bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.bundle-path }}
+          if-no-files-found: error
+          retention-days: 30

@@ -1,0 +1,16 @@
+{
+  "page": {
+    "title": "لاگ‌ها"
+  },
+  "actions": {
+    "showDescending": "Newest first",
+    "showAscending": "Oldest first",
+    "exportDiagnostic": "Export Diagnostics"
+  },
+  "feedback": {
+    "diagnostic": {
+      "exported": "Diagnostics exported (redacted, safe to share)",
+      "exportFailed": "Failed to export diagnostics"
+    }
+  }
+}
