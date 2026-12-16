@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 
 import { BzSwitch } from '@/components/baize/ui'
+import { useDisplayedMixedPort } from '@/hooks/use-displayed-mixed-port'
 import { useProxyControls } from '@/hooks/use-proxy-controls'
 import { useProxyDelayState } from '@/hooks/use-proxy-delay-state'
 import { useProxySelection } from '@/hooks/use-proxy-selection'
@@ -101,7 +102,9 @@ const ProxyPage = () => {
   const { proxyView, isProxyViewPending } = useProxiesData()
   const { verge } = useVerge()
   const controls = useProxyControls()
+  const displayedPort = useDisplayedMixedPort()
   const [testing, setTesting] = useState(false)
+  const [keyword, setKeyword] = useState('')
 
   const normalizedMode = clashConfig?.mode?.toLowerCase()
   const curMode: Mode =
@@ -137,6 +140,31 @@ const ProxyPage = () => {
     }
     return proxyView.groups.filter((g) => !g.hidden)
   }, [proxyView, curMode])
+
+  const visibleGroups = useMemo(() => {
+    const kw = keyword.trim().toLowerCase()
+    if (!kw || !proxyView) return groups
+    return groups
+      .map((group) => ({
+        group,
+        members: group.members.filter((ref) =>
+          ref.name.toLowerCase().includes(kw),
+        ),
+      }))
+      .filter(({ members }) => members.length > 0)
+      .map(({ group, members }) => ({ ...group, members }))
+  }, [groups, keyword, proxyView])
+
+  const copyLocalAddress = async () => {
+    try {
+      await navigator.clipboard.writeText(`127.0.0.1:${displayedPort}`)
+      showNotice.success('settings.baize.localPortCopied', {
+        port: displayedPort,
+      })
+    } catch (err) {
+      showNotice.error(err)
+    }
+  }
 
   const { handleProxyGroupChange } = useProxySelection({
     onSuccess: () => void refreshProxy(),
@@ -207,6 +235,14 @@ const ProxyPage = () => {
               onChange={(v) => void controls.toggleTun(v)}
             />
           </div>
+          <button
+            type="button"
+            className="bz-btn ghost small"
+            title={t('settings.baize.localPortCopy')}
+            onClick={() => { copyLocalAddress().catch(() => {}) }}
+          >
+            {t('proxies.baize.localPort')} 127.0.0.1:{displayedPort}
+          </button>
         </div>
       </div>
 
@@ -221,6 +257,23 @@ const ProxyPage = () => {
           >
             {testing ? t('proxies.baize.testing') : t('proxies.baize.testAll')}
           </button>
+        </div>
+        <div className="bz-row" style={{ marginTop: 12 }}>
+          <input
+            className="bz-input"
+            placeholder={t('proxies.baize.searchNodes')}
+            value={keyword}
+            onChange={(e) => setKeyword(e.target.value)}
+          />
+          {keyword ? (
+            <button
+              type="button"
+              className="bz-btn ghost small"
+              onClick={() => setKeyword('')}
+            >
+              {t('proxies.baize.clearSearch')}
+            </button>
+          ) : null}
         </div>
         <div style={{ height: 12 }} />
         {curMode === 'direct' ? (
@@ -240,8 +293,13 @@ const ProxyPage = () => {
             </button>
             {t('proxies.baize.noNodesSuffix')}
           </div>
+        ) : visibleGroups.length === 0 ? (
+          <div className="bz-empty">
+            {t('proxies.baize.noMatch', { keyword: keyword.trim() })}
+          </div>
         ) : (
-          groups.map((group) => (
+          <div className="bz-nodes-scroll">
+            {visibleGroups.map((group) => (
             <div className="bz-group" key={group.name}>
               <h4>
                 <span>
@@ -264,8 +322,9 @@ const ProxyPage = () => {
                   />
                 )
               })}
-            </div>
-          ))
+              </div>
+            ))}
+          </div>
         )}
       </div>
     </div>

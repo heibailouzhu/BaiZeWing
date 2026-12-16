@@ -130,6 +130,10 @@
     "loading": "Loading…",
     "noNodesPrefix": "No nodes yet. Go to",
     "noNodesLink": "Profiles",
-    "noNodesSuffix": "to import a subscription"
+    "noNodesSuffix": "to import a subscription",
+    "searchNodes": "Search nodes…",
+    "clearSearch": "Clear",
+    "noMatch": "No nodes match \"{{keyword}}\"",
+    "localPort": "Local port"
   }
 }

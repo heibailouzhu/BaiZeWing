@@ -65,7 +65,7 @@
     "topbar": {
       "stopped": "Stopped",
       "running": "Running · {{mode}}",
-      "notTakingOver": "Not taking over traffic · {{mode}}",
+      "notTakingOver": "Core running · not taking over traffic · {{mode}}",
       "startCore": "Start core",
       "startingCore": "Starting…",
       "startCoreFailed": "Failed to start core"

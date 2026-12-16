@@ -65,7 +65,7 @@
     "topbar": {
       "stopped": "已停止",
       "running": "运行中 · {{mode}}",
-      "notTakingOver": "未接管流量 · {{mode}}",
+      "notTakingOver": "内核运行中 · 未接管流量 · {{mode}}",
       "startCore": "启动内核",
       "startingCore": "启动中…",
       "startCoreFailed": "启动内核失败"

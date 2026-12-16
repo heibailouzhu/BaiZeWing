@@ -736,6 +736,18 @@
     "clientVersion": "客户端版本",
     "checkUpdate": "检查更新",
     "coreVersion": "内核版本",
-    "coreVersionDesc": "mihomo {{version}}（随客户端打包）"
+    "coreVersionDesc": "mihomo {{version}}（随客户端打包）",
+    "localPort": "本地代理端口",
+    "localPortDesc": "浏览器插件等可走 127.0.0.1:{{port}}（HTTP/SOCKS5）",
+    "localPortRunning": "当前实际监听 {{port}}（配置端口被占用已自动切换）",
+    "localPortSave": "保存",
+    "localPortCopy": "复制地址",
+    "localPortCopied": "已复制 127.0.0.1:{{port}}",
+    "localPortInvalid": "端口须在 1024–65535 之间",
+    "localPortSaved": "本地代理端口已保存，内核已按新端口监听",
+    "localPortConflict": "端口 {{port}} 已被占用，请换一个",
+    "allowLan": "局域网连接",
+    "allowLanDesc": "允许局域网设备通过本机 IP:{{port}} 使用代理",
+    "allowLanOn": "局域网连接已开启，局域网设备可用本机 IP:{{port}} 连接"
   }
 }

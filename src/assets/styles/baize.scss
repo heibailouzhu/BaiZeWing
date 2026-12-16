@@ -509,3 +509,13 @@ select.bz-input {
   flex: 0 0 180px;
   width: 180px;
 }
+.bz-nodes-scroll {
+  max-height: calc(100vh - 380px);
+  min-height: 200px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.bz-dot.warn {
+  background: var(--bz-warn);
+  box-shadow: 0 0 8px var(--bz-warn);
+}

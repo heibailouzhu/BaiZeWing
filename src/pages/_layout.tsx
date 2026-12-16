@@ -111,7 +111,9 @@ const TopBar = () => {
 
   return (
     <div className="bz-topbar" data-tauri-drag-region="true">
-      <div className={`bz-dot${active ? '' : ' off'}`} />
+      <div
+        className={`bz-dot${active ? '' : running ? ' warn' : ' off'}`}
+      />
       <div className="bz-st">{statusText}</div>
       {!running && (
         <button

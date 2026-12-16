@@ -542,14 +542,18 @@ export interface TranslationResources {
     }
     proxies: {
       baize: {
+        clearSearch: string
         clickToTest: string
         directNoNodes: string
         loading: string
+        localPort: string
         nodes: string
+        noMatch: string
         noNodesLink: string
         noNodesPrefix: string
         noNodesSuffix: string
         proxyMode: string
+        searchNodes: string
         testAll: string
         testing: string
         timeout: string
@@ -773,6 +777,9 @@ export interface TranslationResources {
     }
     settings: {
       baize: {
+        allowLan: string
+        allowLanDesc: string
+        allowLanOn: string
         autoLaunch: string
         autoLaunchDesc: string
         autoUpdate: string
@@ -786,6 +793,15 @@ export interface TranslationResources {
         coreVersionDesc: string
         general: string
         language: string
+        localPort: string
+        localPortConflict: string
+        localPortCopied: string
+        localPortCopy: string
+        localPortDesc: string
+        localPortInvalid: string
+        localPortRunning: string
+        localPortSave: string
+        localPortSaved: string
         silentStart: string
         silentStartDesc: string
         theme: string

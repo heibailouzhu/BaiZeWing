@@ -736,6 +736,18 @@
     "clientVersion": "Client version",
     "checkUpdate": "Check for updates",
     "coreVersion": "Core version",
-    "coreVersionDesc": "mihomo {{version}} (bundled with the client)"
+    "coreVersionDesc": "mihomo {{version}} (bundled with the client)",
+    "localPort": "Local proxy port",
+    "localPortDesc": "Browser extensions can use 127.0.0.1:{{port}} (HTTP/SOCKS5)",
+    "localPortRunning": "Currently listening on {{port}} (configured port was in use, auto-switched)",
+    "localPortSave": "Save",
+    "localPortCopy": "Copy address",
+    "localPortCopied": "Copied 127.0.0.1:{{port}}",
+    "localPortInvalid": "Port must be between 1024 and 65535",
+    "localPortSaved": "Local proxy port saved; core now listens on the new port",
+    "localPortConflict": "Port {{port}} is already in use, pick another",
+    "allowLan": "LAN access",
+    "allowLanDesc": "Allow LAN devices to use the proxy via this machine's IP:{{port}}",
+    "allowLanOn": "LAN access on; LAN devices can connect via this machine's IP:{{port}}"
   }
 }

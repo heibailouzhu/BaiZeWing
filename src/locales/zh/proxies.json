@@ -130,6 +130,10 @@
     "loading": "加载中…",
     "noNodesPrefix": "暂无节点，先到",
     "noNodesLink": "订阅",
-    "noNodesSuffix": "页导入订阅"
+    "noNodesSuffix": "页导入订阅",
+    "searchNodes": "搜索节点…",
+    "clearSearch": "清空",
+    "noMatch": "没有匹配「{{keyword}}」的节点",
+    "localPort": "本地端口"
   }
 }
