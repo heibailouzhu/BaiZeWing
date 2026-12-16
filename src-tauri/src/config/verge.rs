@@ -224,6 +224,26 @@ pub struct IVerge {
     pub hover_jump_navigator_delay: Option<u64>,
 
     pub enable_external_controller: Option<bool>,
+
+    /// User rules ("My Rules"): stored locally, prepended to subscription rules.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub baize_user_rules: Option<Vec<IBaizeUserRule>>,
+}
+
+/// One user rule. `policy` is `DIRECT`, `PROXY` (main proxy group), or a group name.
+#[derive(Default, Debug, Clone, Deserialize, Serialize, specta::Type)]
+#[serde(default)]
+pub struct IBaizeUserRule {
+    #[specta(type = std::string::String)]
+    pub uid: String,
+    /// DOMAIN | DOMAIN-SUFFIX | IP-CIDR | IP-CIDR6
+    #[specta(type = std::string::String)]
+    pub rule_type: String,
+    #[specta(type = std::string::String)]
+    pub value: String,
+    #[specta(type = std::string::String)]
+    pub policy: String,
+    pub enabled: bool,
 }
 
 #[derive(Default, Debug, Clone, Deserialize, Serialize, specta::Type)]
@@ -524,6 +544,7 @@ impl IVerge {
         patch!(enable_dns_settings);
         patch!(home_cards);
         patch!(enable_external_controller);
+        patch!(baize_user_rules);
     }
 
     pub fn get_log_level(&self) -> LevelFilter {

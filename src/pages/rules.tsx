@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { MyRulesCard } from '@/components/rule/my-rules-card'
 import { useVisibility } from '@/hooks/use-visibility'
 import { useAppRefreshers, useRulesData } from '@/providers/app-data-context'
 
@@ -58,6 +59,7 @@ const RulesPage = () => {
 
   return (
     <div className="bz-page">
+      <MyRulesCard />
       <div className="bz-card">
         <h3>
           {t('rules.baize.active')}{' '}

@@ -330,6 +330,14 @@ export type IProfiles_Serialize = {
 /**  ### `verge.yaml` schema */
 export type IVerge = IVerge_Serialize | IVerge_Deserialize
 
+export type IBaizeUserRule = {
+  uid: string
+  rule_type: string
+  value: string
+  policy: string
+  enabled: boolean
+}
+
 export type IVergeTestItem = {
   uid?: string | null
   name?: string | null
@@ -432,6 +440,7 @@ export type IVerge_Deserialize = {
   /**  代理页面自动滚动延迟（毫秒） */
   hover_jump_navigator_delay?: number | null
   enable_external_controller?: boolean | null
+  baize_user_rules?: IBaizeUserRule[] | null
   tray_icon?: string | null
   verge_redir_port?: number | null
   verge_redir_enabled?: boolean | null
@@ -522,6 +531,7 @@ export type IVerge_Serialize = {
   /**  代理页面自动滚动延迟（毫秒） */
   hover_jump_navigator_delay: number | null
   enable_external_controller: boolean | null
+  baize_user_rules: IBaizeUserRule[] | null
   tray_icon?: string | null
   verge_redir_port?: number | null
   verge_redir_enabled?: boolean | null

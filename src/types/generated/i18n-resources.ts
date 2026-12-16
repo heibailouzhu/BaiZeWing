@@ -684,6 +684,30 @@ export interface TranslationResources {
         active: string
         count: string
         empty: string
+        myAdd: string
+        myAddTitle: string
+        myCancel: string
+        myConfirmDelete: string
+        myDelete: string
+        myDirect: string
+        myDomain: string
+        myEdit: string
+        myEditTitle: string
+        myEmpty: string
+        myGroup: string
+        myHint: string
+        myInvalid: string
+        myIp: string
+        myPolicy: string
+        myProxy: string
+        mySave: string
+        mySaved: string
+        mySaveFailed: string
+        mySuffix: string
+        myTitle: string
+        myType: string
+        myValue: string
+        myValuePlaceholder: string
         noMatch: string
         ruleSet: string
         ruleSetValue: string

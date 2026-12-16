@@ -18,7 +18,7 @@ use crate::config::dns::{DnsOverrideState, dns_override_source};
 use crate::core::handle::Handle;
 use crate::utils::dirs;
 use crate::{
-    config::{Config, IProfiles, IVerge, PrfItem},
+    config::{Config, IBaizeUserRule, IProfiles, IVerge, PrfItem},
     constants,
     utils::tmpl,
 };
@@ -42,6 +42,7 @@ struct ConfigValues {
     enable_dns_settings: bool,
     dns_override_confirmation: Option<String>,
     enable_external_controller: bool,
+    user_rules: Vec<IBaizeUserRule>,
     #[cfg(not(target_os = "windows"))]
     redir_enabled: bool,
     #[cfg(target_os = "linux")]
@@ -126,6 +127,7 @@ async fn get_config_values(profile_uid: &str) -> ConfigValues {
     } = **verge_arc;
     let enable_external_controller = enable_external_controller.unwrap_or(false);
     let dns_settings = verge_arc.dns_settings_for(profile_uid);
+    let user_rules = verge_arc.baize_user_rules.clone().unwrap_or_default();
     let dns_override_confirmation = dns_settings.confirmation;
 
     let (clash_core, enable_tun, enable_builtin, socks_enabled, http_enabled, enable_dns_settings) = (
@@ -156,6 +158,7 @@ async fn get_config_values(profile_uid: &str) -> ConfigValues {
         enable_dns_settings,
         dns_override_confirmation,
         enable_external_controller,
+        user_rules,
         #[cfg(not(target_os = "windows"))]
         redir_enabled,
         #[cfg(target_os = "linux")]
@@ -872,6 +875,103 @@ async fn apply_dns_settings(config: Mapping, enable_dns_settings: bool) -> (Mapp
 }
 
 /// Returns the enhanced profile, its original keys, script logs, and DNS override decision.
+
+/// Resolve the main proxy group: first `select` group, else first group, else GLOBAL.
+fn main_proxy_group(config: &Mapping) -> std::string::String {
+    let groups = config
+        .get("proxy-groups")
+        .and_then(Value::as_sequence)
+        .cloned()
+        .unwrap_or_default();
+    let mut first: Option<std::string::String> = None;
+    for group in &groups {
+        let Some(map) = group.as_mapping() else { continue };
+        let Some(name) = map.get("name").and_then(Value::as_str) else {
+            continue;
+        };
+        if first.is_none() {
+            first = Some(name.into());
+        }
+        if map.get("type").and_then(Value::as_str) == Some("select") {
+            return name.into();
+        }
+    }
+    first.unwrap_or_else(|| "GLOBAL".into())
+}
+
+fn known_outbounds(config: &Mapping) -> HashSet<std::string::String> {
+    let mut names: HashSet<std::string::String> = ["DIRECT", "REJECT", "GLOBAL", "PASS"]
+        .into_iter()
+        .map(Into::into)
+        .collect();
+    for key in ["proxy-groups", "proxies"] {
+        if let Some(items) = config.get(key).and_then(Value::as_sequence) {
+            for item in items {
+                if let Some(name) = item
+                    .as_mapping()
+                    .and_then(|map| map.get("name"))
+                    .and_then(Value::as_str)
+                {
+                    names.insert(name.into());
+                }
+            }
+        }
+    }
+    names
+}
+
+/// Build one mihomo rule string from a user rule; `None` when invalid.
+fn user_rule_string(rule: &IBaizeUserRule, main_group: &str, known: &HashSet<std::string::String>) -> Option<std::string::String> {
+    let value = rule.value.trim();
+    if value.is_empty() || value.contains(',') {
+        return None;
+    }
+    let policy = match rule.policy.trim() {
+        "" | "PROXY" => main_group.to_owned(),
+        name if known.contains(name) => name.to_owned(),
+        // A group from another subscription must not break core startup.
+        _ => main_group.to_owned(),
+    };
+    match rule.rule_type.trim() {
+        "DOMAIN" | "DOMAIN-SUFFIX" => Some(format!("{},{value},{policy}", rule.rule_type.trim())),
+        "IP-CIDR" | "IP-CIDR6" => {
+            let cidr = if value.contains('/') {
+                value.to_owned()
+            } else if value.contains(':') {
+                format!("{value}/128")
+            } else {
+                format!("{value}/32")
+            };
+            let kind = if cidr.contains(':') { "IP-CIDR6" } else { "IP-CIDR" };
+            Some(format!("{kind},{cidr},{policy},no-resolve"))
+        }
+        _ => None,
+    }
+}
+
+/// Prepend enabled user rules ahead of every subscription rule.
+fn prepend_user_rules(mut config: Mapping, user_rules: &[IBaizeUserRule]) -> Mapping {
+    let enabled: Vec<&IBaizeUserRule> = user_rules.iter().filter(|rule| rule.enabled).collect();
+    if enabled.is_empty() {
+        return config;
+    }
+    let main_group = main_proxy_group(&config);
+    let known = known_outbounds(&config);
+    let mut rules: Vec<Value> = enabled
+        .iter()
+        .filter_map(|rule| user_rule_string(rule, &main_group, &known))
+        .map(Value::from)
+        .collect();
+    if rules.is_empty() {
+        return config;
+    }
+    if let Some(existing) = config.get("rules").and_then(Value::as_sequence) {
+        rules.extend(existing.iter().cloned());
+    }
+    config.insert("rules".into(), Value::Sequence(rules));
+    config
+}
+
 pub async fn enhance(
     profiles: &IProfiles,
 ) -> Result<(Mapping, HashSet<String>, HashMap<String, ResultLog>, DnsOverrideState)> {
@@ -956,6 +1056,8 @@ pub async fn enhance(
         &authoritative,
     )
     .await;
+
+    let config = prepend_user_rules(config, &user_rules);
 
     notify_discarded_keys(authoritative.overridden(&authoritative, &authoritative.current(&config)));
     let config = authoritative.enforce(config);
@@ -1909,5 +2011,86 @@ proxy-groups:
             .expect("proxies should be a sequence");
         assert_eq!(proxies.len(), 1);
         assert_eq!(proxies[0].as_str(), Some("DIRECT"));
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::expect_used, clippy::panic, reason = "tests assert by panicking")]
+mod user_rule_tests {
+    use super::{IBaizeUserRule, Mapping, Value, prepend_user_rules};
+
+    fn rule(rule_type: &str, value: &str, policy: &str, enabled: bool) -> IBaizeUserRule {
+        IBaizeUserRule {
+            uid: "u".into(),
+            rule_type: rule_type.into(),
+            value: value.into(),
+            policy: policy.into(),
+            enabled,
+        }
+    }
+
+    fn base_config() -> Mapping {
+        let mut config = Mapping::new();
+        config.insert(
+            "proxy-groups".into(),
+            serde_yaml_ng::from_str::<Value>("[{name: Auto, type: url-test}, {name: Main, type: select}]")
+                .expect("groups"),
+        );
+        config.insert(
+            "rules".into(),
+            serde_yaml_ng::from_str::<Value>("[MATCH,Main]").expect("rules"),
+        );
+        config
+    }
+
+    fn rule_strings(config: &Mapping) -> Vec<std::string::String> {
+        config
+            .get("rules")
+            .and_then(Value::as_sequence)
+            .expect("rules sequence")
+            .iter()
+            .map(|v| v.as_str().expect("rule string").to_owned())
+            .collect()
+    }
+
+    #[test]
+    fn user_rules_prepend_before_subscription_rules() {
+        let config = prepend_user_rules(
+            base_config(),
+            &[
+                rule("DOMAIN-SUFFIX", "example.com", "DIRECT", true),
+                rule("DOMAIN", "a.test", "PROXY", true),
+                rule("DOMAIN", "off.test", "DIRECT", false),
+            ],
+        );
+        assert_eq!(
+            rule_strings(&config),
+            [
+                "DOMAIN-SUFFIX,example.com,DIRECT",
+                "DOMAIN,a.test,Main",
+                "MATCH,Main",
+            ]
+        );
+    }
+
+    #[test]
+    fn ip_values_get_host_mask_and_no_resolve() {
+        let config = prepend_user_rules(
+            base_config(),
+            &[
+                rule("IP-CIDR", "1.2.3.4", "DIRECT", true),
+                rule("IP-CIDR", "2001:db8::1", "Auto", true),
+                rule("IP-CIDR", "10.0.0.0/8", "MissingGroup", true),
+            ],
+        );
+        assert_eq!(
+            rule_strings(&config),
+            [
+                "IP-CIDR,1.2.3.4/32,DIRECT,no-resolve",
+                "IP-CIDR6,2001:db8::1/128,Auto,no-resolve",
+                "IP-CIDR,10.0.0.0/8,Main,no-resolve",
+                "MATCH,Main",
+            ]
+        );
     }
 }
