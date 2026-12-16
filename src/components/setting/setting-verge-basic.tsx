@@ -5,23 +5,19 @@ import { useCallback, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { DialogRef, TooltipIcon } from '@/components/base'
+import { updateLastCheckTime } from '@/hooks/use-update'
 import { useVerge } from '@/hooks/use-verge'
 import { navigationItems } from '@/pages/_navigation-meta'
 import { copyClashEnv } from '@/services/cmds'
 import { supportedLanguages } from '@/services/i18n'
 import { mutate } from '@/services/mutate'
 import { showNotice } from '@/services/notice-service'
+import { checkUpdateSafe as checkUpdate } from '@/services/update'
 import getSystem from '@/utils/get-system'
 
-import { BackupViewer } from './mods/backup-viewer'
-import { ConfigViewer } from './mods/config-viewer'
 import { GuardState } from './mods/guard-state'
-import { HotkeyViewer } from './mods/hotkey-viewer'
-import { LayoutViewer } from './mods/layout-viewer'
-import { MiscViewer } from './mods/misc-viewer'
 import { SettingItem, SettingList } from './mods/setting-comp'
 import { ThemeModeSwitch } from './mods/theme-mode-switch'
-import { ThemeViewer } from './mods/theme-viewer'
 import { UpdateViewer } from './mods/update-viewer'
 
 interface Props {
@@ -30,26 +26,9 @@ interface Props {
 
 const OS = getSystem()
 
-const languageOptions = supportedLanguages.map((code) => {
-  const labels: { [key: string]: string } = {
-    en: 'English',
-    ru: 'Русский',
-    zh: '简体中文',
-    fa: 'فارسی',
-    tt: 'Татар',
-    id: 'Bahasa Indonesia',
-    ar: 'العربية',
-    ko: '한국어',
-    tr: 'Türkçe',
-    de: 'Deutsch',
-    es: 'Español',
-    jp: '日本語',
-    zhtw: '繁體中文',
-    pt: 'Português',
-  }
-  const label = labels[code] || code
-  return { code, label }
-})
+const languageOptions = supportedLanguages
+  .filter((code) => code === 'zh' || code === 'en')
+  .map((code) => ({ code, label: code === 'zh' ? '简体中文' : 'English' }))
 
 const SettingVergeBasic = ({ onError }: Props) => {
   const { t } = useTranslation()
@@ -63,13 +42,7 @@ const SettingVergeBasic = ({ onError }: Props) => {
     startup_script,
     start_page,
   } = verge ?? {}
-  const configRef = useRef<DialogRef>(null)
-  const hotkeyRef = useRef<DialogRef>(null)
-  const miscRef = useRef<DialogRef>(null)
-  const themeRef = useRef<DialogRef>(null)
-  const layoutRef = useRef<DialogRef>(null)
   const updateRef = useRef<DialogRef>(null)
-  const backupRef = useRef<DialogRef>(null)
 
   const onChangeData = (patch: any) => {
     mutateVerge({ ...verge, ...patch }, false)
@@ -90,15 +63,26 @@ const SettingVergeBasic = ({ onError }: Props) => {
     }
   }, [])
 
+  const onCheckUpdate = async () => {
+    try {
+      const info = await checkUpdate()
+      updateLastCheckTime()
+      if (!info?.available) {
+        showNotice.success(
+          'settings.components.verge.advanced.notifications.latestVersion',
+        )
+      } else {
+        updateRef.current?.open()
+      }
+    } catch (err) {
+      console.warn('update check failed:', err)
+      showNotice.warning(err)
+    }
+  }
+
   return (
     <SettingList title={t('settings.components.verge.basic.title')}>
-      <ThemeViewer ref={themeRef} />
-      <ConfigViewer ref={configRef} />
-      <HotkeyViewer ref={hotkeyRef} />
-      <MiscViewer ref={miscRef} />
-      <LayoutViewer ref={layoutRef} />
       <UpdateViewer ref={updateRef} />
-      <BackupViewer ref={backupRef} />
 
       <SettingItem label={t('settings.components.verge.basic.fields.language')}>
         <GuardState
@@ -264,23 +248,8 @@ const SettingVergeBasic = ({ onError }: Props) => {
       </SettingItem>
 
       <SettingItem
-        onClick={() => themeRef.current?.open()}
-        label={t('settings.components.verge.basic.fields.themeSetting')}
-      />
-
-      <SettingItem
-        onClick={() => layoutRef.current?.open()}
-        label={t('settings.components.verge.basic.fields.layoutSetting')}
-      />
-
-      <SettingItem
-        onClick={() => miscRef.current?.open()}
-        label={t('settings.components.verge.basic.fields.misc')}
-      />
-
-      <SettingItem
-        onClick={() => hotkeyRef.current?.open()}
-        label={t('settings.components.verge.basic.fields.hotkeySetting')}
+        onClick={onCheckUpdate}
+        label={t('settings.components.verge.advanced.fields.checkUpdates')}
       />
     </SettingList>
   )
