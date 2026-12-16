@@ -17,6 +17,69 @@ use std::path::Path;
 use tauri_plugin_mihomo::MihomoExt as _;
 use tauri_plugin_shell::ShellExt as _;
 
+/// Sidecar execution guard. The shared guard coordinates with the system
+/// service; when a foreign client (upstream Clash Verge) holds that service's
+/// core session, BaiZeWing falls back to its own lock so its Sidecar core can
+/// still run alongside instead of being refused by a service it does not own.
+enum SidecarGuard {
+    Shared(clash_verge_service_ipc::execution::CoreExecutionGuard),
+    Own(std::fs::File),
+}
+
+impl SidecarGuard {
+    fn release_after_exit(
+        self,
+        pid: u32,
+        terminated: tokio::sync::oneshot::Receiver<()>,
+    ) -> tokio::task::JoinHandle<()> {
+        match self {
+            Self::Shared(guard) => guard.release_after_exit(pid, terminated),
+            Self::Own(file) => tokio::spawn(async move {
+                let _ = terminated.await;
+                drop(file);
+                let _ = pid;
+            }),
+        }
+    }
+}
+
+async fn reserve_sidecar_coexisting() -> Result<SidecarGuard> {
+    match clash_verge_service_ipc::execution::reserve_sidecar().await {
+        Ok(guard) => Ok(SidecarGuard::Shared(guard)),
+        Err(error) => {
+            let detail = format!("{error:#}");
+            let foreign_session = detail.contains("active or recovering core session")
+                || detail.contains("another Service or Sidecar owns core execution")
+                || detail.contains("refusing a second core");
+            if !foreign_session {
+                return Err(error);
+            }
+            logging!(
+                warn,
+                Type::Core,
+                "Shared core execution is held by another client ({detail}); using BaiZeWing's own Sidecar lock"
+            );
+            let path = std::env::temp_dir().join("baizewing.core-execution.lock");
+            let file = std::fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .create(true)
+                .truncate(false)
+                .open(&path)
+                .with_context(|| format!("could not open BaiZeWing core lock {path:?}"))?;
+            match file.try_lock() {
+                Ok(()) => Ok(SidecarGuard::Own(file)),
+                Err(std::fs::TryLockError::WouldBlock) => {
+                    anyhow::bail!("another BaiZeWing core is already running")
+                }
+                Err(std::fs::TryLockError::Error(error)) => {
+                    Err(error).context("could not reserve BaiZeWing core execution")
+                }
+            }
+        }
+    }
+}
+
 pub(super) fn explain_core_occupancy(error: anyhow::Error) -> anyhow::Error {
     let detail = error.to_string();
     if detail.starts_with("process verge-mihomo") && detail.ends_with("; refusing a second core") {
@@ -161,7 +224,7 @@ impl CoreManager {
     #[tracing::instrument(skip_all, level = "info", fields(pid = tracing::field::Empty))]
     pub(super) async fn start_core_by_sidecar(&self) -> Result<()> {
         self.wait_for_sidecar_exit().await?;
-        let execution = clash_verge_service_ipc::execution::reserve_sidecar()
+        let execution = reserve_sidecar_coexisting()
             .await
             .inspect_err(service::record_residual_service)
             .map_err(explain_core_occupancy)?;

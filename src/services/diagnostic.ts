@@ -62,7 +62,7 @@ async function buildDiagnosticBundle() {
 export async function exportDiagnostic(): Promise<void> {
   try {
     const bundle = await buildDiagnosticBundle()
-    const filename = `baize-diagnostic-${new Date().toISOString().slice(0, 10)}.json`
+    const filename = `baizewing-diagnostic-${new Date().toISOString().slice(0, 10)}.json`
     const savePath = await save({
       defaultPath: filename,
       filters: [{ name: 'JSON', extensions: ['json'] }],
