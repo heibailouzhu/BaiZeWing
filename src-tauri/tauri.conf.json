@@ -28,6 +28,7 @@
     "removeUnusedCommands": true
   },
   "productName": "白泽",
+  "mainBinaryName": "BaizeWing",
   "identifier": "com.baize.client",
   "plugins": {
     "updater": {
@@ -39,7 +40,7 @@
     },
     "deep-link": {
       "desktop": {
-        "schemes": ["clash", "clash-verge"]
+        "schemes": ["baizewing"]
       }
     }
   },
