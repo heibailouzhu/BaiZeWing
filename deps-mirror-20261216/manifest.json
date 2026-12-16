@@ -1,0 +1,100 @@
+[
+  {
+    "file": "mihomo-windows-amd64-v2-v1.19.35.zip",
+    "version": "mihomo stable v1.19.35",
+    "url": "https://github.com/MetaCubeX/mihomo/releases/download/v1.19.35/mihomo-windows-amd64-v2-v1.19.35.zip",
+    "sha256": "51fbb44fc87c9a2f0f39b2734525114599120e9b2a0c604b921dc26a1c041186",
+    "size": 22421023
+  },
+  {
+    "file": "mihomo-darwin-amd64-v2-go122-v1.19.35.gz",
+    "version": "mihomo stable v1.19.35",
+    "url": "https://github.com/MetaCubeX/mihomo/releases/download/v1.19.35/mihomo-darwin-amd64-v2-go122-v1.19.35.gz",
+    "sha256": "adaa3d0b8cd5448d3dbd8aa939cd5c1b90856d5b1889d4bf3d7dff2ed729e6ac",
+    "size": 21897743
+  },
+  {
+    "file": "mihomo-darwin-arm64-go122-v1.19.35.gz",
+    "version": "mihomo stable v1.19.35",
+    "url": "https://github.com/MetaCubeX/mihomo/releases/download/v1.19.35/mihomo-darwin-arm64-go122-v1.19.35.gz",
+    "sha256": "01db91d0727da71f1b99dec4601307e4897f36b73c36c64717865ff04f824798",
+    "size": 20767649
+  },
+  {
+    "file": "mihomo-windows-amd64-v2-alpha-3b5380e.zip",
+    "version": "mihomo alpha alpha-3b5380e",
+    "url": "https://github.com/MetaCubeX/mihomo/releases/download/Prerelease-Alpha/mihomo-windows-amd64-v2-alpha-3b5380e.zip",
+    "sha256": "ff50059a92aa7e74ce6cdf5f09da77640d5bd77d4581967a7e529e52c2fdfd73",
+    "size": 22790186
+  },
+  {
+    "file": "mihomo-darwin-amd64-v1-go122-alpha-3b5380e.gz",
+    "version": "mihomo alpha alpha-3b5380e",
+    "url": "https://github.com/MetaCubeX/mihomo/releases/download/Prerelease-Alpha/mihomo-darwin-amd64-v1-go122-alpha-3b5380e.gz",
+    "sha256": "e93eb4e25e9501e85ee17e2ec5ba550e143536265c84996cc925c77e9261f294",
+    "size": 22255043
+  },
+  {
+    "file": "mihomo-darwin-arm64-go122-alpha-3b5380e.gz",
+    "version": "mihomo alpha alpha-3b5380e",
+    "url": "https://github.com/MetaCubeX/mihomo/releases/download/Prerelease-Alpha/mihomo-darwin-arm64-go122-alpha-3b5380e.gz",
+    "sha256": "3ad4f2138a3f508b8b780da2233b07e3dd1c5c27a93e9afd48492d315a671786",
+    "size": 21086866
+  },
+  {
+    "file": "country.mmdb",
+    "version": "meta-rules-dat latest (2026-12-16)",
+    "url": "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/country.mmdb",
+    "sha256": "c03dce77031b24ae3fe1aa1c2206cedf8cbbbd0b563002f6e83f71d72a8584aa",
+    "size": 7653832
+  },
+  {
+    "file": "GeoLite2-ASN.mmdb",
+    "version": "meta-rules-dat latest (2026-12-16)",
+    "url": "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/GeoLite2-ASN.mmdb",
+    "sha256": "e8cede591d160c88646a255db7f25da9088bbc9fcf8a3301425e375da07f462b",
+    "size": 9076527
+  },
+  {
+    "file": "geosite.dat",
+    "version": "meta-rules-dat latest (2026-12-16)",
+    "url": "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geosite.dat",
+    "sha256": "d10e819c1c3dfa4c48d5101023bd3a6d38a2c6b749db4112e615af1e7b90c610",
+    "size": 4376687
+  },
+  {
+    "file": "geoip.dat",
+    "version": "meta-rules-dat latest (2026-12-16)",
+    "url": "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip.dat",
+    "sha256": "51f2d65dc6427334235b09e1477963c087241d25f0c16bbf9da744d1f4b51013",
+    "size": 16644992
+  },
+  {
+    "file": "clash-verge-service-ipc-v2.7.6-x86_64-pc-windows-msvc.zip",
+    "version": "clash-verge-service-ipc v2.7.6",
+    "url": "https://github.com/clash-verge-rev/clash-verge-service-ipc/releases/download/v2.7.6/clash-verge-service-ipc-v2.7.6-x86_64-pc-windows-msvc.zip",
+    "sha256": "187683b89e777cd150aa2d600684a15cbae665e0a6804399366837d5c73ac06f",
+    "size": 2359566
+  },
+  {
+    "file": "clash-verge-service-ipc-v2.7.6-x86_64-apple-darwin.tar.gz",
+    "version": "clash-verge-service-ipc v2.7.6",
+    "url": "https://github.com/clash-verge-rev/clash-verge-service-ipc/releases/download/v2.7.6/clash-verge-service-ipc-v2.7.6-x86_64-apple-darwin.tar.gz",
+    "sha256": "42e31ddffaad9b228c331aa247f6db4440af8dc2aab7e851c1d8bf86d6112fbc",
+    "size": 2647705
+  },
+  {
+    "file": "clash-verge-service-ipc-v2.7.6-aarch64-apple-darwin.tar.gz",
+    "version": "clash-verge-service-ipc v2.7.6",
+    "url": "https://github.com/clash-verge-rev/clash-verge-service-ipc/releases/download/v2.7.6/clash-verge-service-ipc-v2.7.6-aarch64-apple-darwin.tar.gz",
+    "sha256": "397bd62dac5c5b572a14fa23db805d69fee39b192ce7ca9b0ff190bdf0f960fb",
+    "size": 2400727
+  },
+  {
+    "file": "mihomo-LICENSE.txt",
+    "version": "mihomo LICENSE (GPL-3.0)",
+    "url": "https://raw.githubusercontent.com/MetaCubeX/mihomo/Alpha/LICENSE",
+    "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+    "size": 35149
+  }
+]
