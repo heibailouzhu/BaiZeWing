@@ -1,106 +1,127 @@
-import { Box, Typography } from '@mui/material'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useTranslation } from 'react-i18next'
+import { useEffect, useMemo, useState } from 'react'
 
-import {
-  BaseEmpty,
-  BasePage,
-  BaseSearchBox,
-  VirtualList,
-  type VirtualListHandle,
-} from '@/components/base'
-import { ScrollTopButton } from '@/components/layout/scroll-top-button'
-import { ProviderButton } from '@/components/rule/provider-button'
-import RuleItem from '@/components/rule/rule-item'
 import { useVisibility } from '@/hooks/use-visibility'
 import { useAppRefreshers, useRulesData } from '@/providers/app-data-context'
 
-const RulesPage = () => {
-  const { t } = useTranslation()
-  const { rules = [] } = useRulesData()
-  const { refreshRules, refreshRuleProviders } = useAppRefreshers()
-  const [match, setMatch] = useState(() => (_: string) => true)
-  const virtuosoRef = useRef<VirtualListHandle>(null)
-  const [showScrollTop, setShowScrollTop] = useState(false)
-  const pageVisible = useVisibility()
+const ruleType = (r: { type: unknown }) =>
+  typeof r.type === 'string'
+    ? r.type
+    : ((r.type as { Unknown?: string })?.Unknown ?? 'Unknown')
 
-  // 在组件挂载时和页面获得焦点时刷新规则数据
+const RulesPage = () => {
+  const { rules = [], ruleProviders } = useRulesData()
+  const { refreshRules, refreshRuleProviders } = useAppRefreshers()
+  const pageVisible = useVisibility()
+  const [keyword, setKeyword] = useState('')
+
   useEffect(() => {
     refreshRules()
     refreshRuleProviders()
-
-    if (pageVisible) {
-      refreshRules()
-      refreshRuleProviders()
-    }
   }, [refreshRules, refreshRuleProviders, pageVisible])
 
-  const filteredRules = useMemo(() => {
-    const rulesWithLineNo = rules.map((item, index) => ({
-      ...item,
-      // UI-only derived data; keep app context/SWR data immutable
-      lineNo: index + 1,
-    }))
+  // 摘要：按 规则类型+策略 聚合条数（原型 rule 行）
+  const summary = useMemo(() => {
+    const map = new Map<string, { label: string; proxy: string; count: number }>()
+    for (const r of rules) {
+      const type = ruleType(r)
+      const key = `${type}|${r.proxy}`
+      const entry = map.get(key) ?? {
+        label: type,
+        proxy: r.proxy,
+        count: 0,
+      }
+      entry.count += 1
+      map.set(key, entry)
+    }
+    return [...map.values()].sort((a, b) => b.count - a.count)
+  }, [rules])
 
-    return rulesWithLineNo.filter((item) => match(item.payload ?? ''))
-  }, [rules, match])
+  const filtered = useMemo(() => {
+    const kw = keyword.trim().toLowerCase()
+    if (!kw) return []
+    return rules
+      .filter(
+        (r) =>
+          (r.payload ?? '').toLowerCase().includes(kw) ||
+          ruleType(r).toLowerCase().includes(kw) ||
+          r.proxy.toLowerCase().includes(kw),
+      )
+      .slice(0, 200)
+  }, [rules, keyword])
 
-  const handleScroll = useCallback((e: Event) => {
-    setShowScrollTop((e.target as HTMLElement).scrollTop > 100)
-  }, [])
-
-  const scrollToTop = () => {
-    virtuosoRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
-  }
+  const providers = Object.values(ruleProviders ?? {}).filter(Boolean)
 
   return (
-    <BasePage
-      full
-      title={t('rules.page.title')}
-      contentStyle={{
-        height: '100%',
-        display: 'flex',
-        flexDirection: 'column',
-        overflow: 'auto',
-      }}
-      header={
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-          <ProviderButton />
-          <Typography variant="caption" color="text.secondary">
-            {t('rules.page.summary', { count: rules.length })}
-          </Typography>
-        </Box>
-      }
-    >
-      <Box
-        sx={{
-          pt: 1,
-          mb: 0.5,
-          mx: '10px',
-          height: '36px',
-          display: 'flex',
-          alignItems: 'center',
-        }}
-      >
-        <BaseSearchBox onSearch={(match) => setMatch(() => match)} />
-      </Box>
-
-      {filteredRules && filteredRules.length > 0 ? (
-        <>
-          <VirtualList
-            ref={virtuosoRef}
-            count={filteredRules.length}
-            estimateSize={40}
-            renderItem={(i) => <RuleItem value={filteredRules[i]} />}
-            style={{ flex: 1 }}
-            onScroll={handleScroll}
+    <div className="bz-page">
+      <div className="bz-card">
+        <h3>
+          生效规则{' '}
+          <span className="bz-lbl">
+            （共 {rules.length.toLocaleString()} 条 · 大陆直连 / 其余代理）
+          </span>
+        </h3>
+        {summary.length === 0 ? (
+          <div className="bz-empty">暂无生效规则，导入订阅后显示</div>
+        ) : (
+          summary.map((s) => (
+            <div className="bz-rule" key={`${s.label}-${s.proxy}`}>
+              <span className="bz-rule-main">{s.label}</span>
+              <span>
+                {s.proxy} · {s.count.toLocaleString()} 条
+              </span>
+            </div>
+          ))
+        )}
+        <div className="bz-row" style={{ marginTop: 14 }}>
+          <input
+            className="bz-input"
+            placeholder="搜索规则（域名 / 类型 / 策略）"
+            value={keyword}
+            onChange={(e) => setKeyword(e.target.value)}
           />
-          <ScrollTopButton onClick={scrollToTop} show={showScrollTop} />
-        </>
-      ) : (
-        <BaseEmpty />
-      )}
-    </BasePage>
+        </div>
+        {keyword.trim() && (
+          <div style={{ marginTop: 8 }}>
+            {filtered.length === 0 ? (
+              <div className="bz-empty">没有匹配的规则</div>
+            ) : (
+              filtered.map((r, i) => (
+                <div className="bz-rule" key={i}>
+                  <span className="bz-rule-main">
+                    {ruleType(r)}
+                    {r.payload ? `, ${r.payload}` : ''}
+                  </span>
+                  <span>{r.proxy}</span>
+                </div>
+              ))
+            )}
+          </div>
+        )}
+      </div>
+
+      <div className="bz-card">
+        <h3>规则来源</h3>
+        {providers.length === 0 ? (
+          <div className="bz-meta">
+            <span>
+              规则集 <b>订阅内置规则 + 白泽之翼默认直连规则</b>
+            </span>
+            <span>
+              更新 <b>随订阅更新</b>
+            </span>
+          </div>
+        ) : (
+          providers.map((p) => (
+            <div className="bz-rule" key={p!.name}>
+              <span className="bz-rule-main">{p!.name}</span>
+              <span>
+                {typeof p!.behavior === 'string' ? p!.behavior : ''} · {p!.ruleCount.toLocaleString()} 条
+              </span>
+            </div>
+          ))
+        )}
+      </div>
+    </div>
   )
 }
 

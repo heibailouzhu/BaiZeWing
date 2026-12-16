@@ -1,63 +1,116 @@
-import { LanOutlined, LanRounded, WarningRounded } from '@mui/icons-material'
-import { Box, Button, ButtonGroup } from '@mui/material'
 import { useLockFn } from 'ahooks'
-import { useCallback, useEffect, useReducer, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useNavigate } from 'react-router'
 
-import { BasePage, TooltipIcon } from '@/components/base'
-import { ProviderButton } from '@/components/proxy/provider-button'
-import { ProxyGroups } from '@/components/proxy/proxy-groups'
+import { BzSwitch } from '@/components/baize/ui'
+import { useProxyControls } from '@/hooks/use-proxy-controls'
+import { useProxyDelayState } from '@/hooks/use-proxy-delay-state'
+import { useProxySelection } from '@/hooks/use-proxy-selection'
+import { useVerge } from '@/hooks/use-verge'
 import {
   useAppRefreshers,
   useClashConfigData,
+  useProxiesData,
 } from '@/providers/app-data-context'
-import {
-  getRuntimeProxyChainConfig,
-  patchClashMode,
-  updateProxyChainConfigInRuntime,
-} from '@/services/cmds'
+import { patchClashMode, syncTrayProxySelection } from '@/services/cmds'
+import delayManager from '@/services/delay'
 import { mutate } from '@/services/mutate'
 import { showNotice } from '@/services/notice-service'
-import { debugLog } from '@/utils/debug'
+import {
+  isInteractableMember,
+  memberDetails,
+  resolveMember,
+  type ProxyGroupView,
+  type ResolvedProxyMember,
+} from '@/types/proxy-view'
 
-const MODES = ['rule', 'global', 'direct'] as const
-type Mode = (typeof MODES)[number]
-const MODE_SET = new Set<string>(MODES)
-const isMode = (value: unknown): value is Mode =>
-  typeof value === 'string' && MODE_SET.has(value)
+const MODES = [
+  { value: 'rule', label: '规则' },
+  { value: 'global', label: '全局' },
+  { value: 'direct', label: '直连' },
+] as const
+type Mode = (typeof MODES)[number]['value']
+
+const pingClass = (delay: number) => {
+  if (delay === -2) return 'na'
+  if (delay <= 0 || delay >= 1e6) return 'na'
+  if (delay < 150) return ''
+  if (delay < 350) return 'slow'
+  return 'bad'
+}
+
+const NodeRow = (props: {
+  group: ProxyGroupView
+  member: ResolvedProxyMember
+  selected: boolean
+  onSelect: (member: ResolvedProxyMember) => void
+}) => {
+  const { group, member, selected, onSelect } = props
+  const { delayValue, isPreset, onDelay } = useProxyDelayState(
+    member,
+    group.name,
+  )
+  const details = memberDetails(member)
+  const type =
+    member.kind === 'unresolved' ? '' : (details?.type ?? '')
+  const now = member.kind === 'group' ? member.group.now : undefined
+
+  const pingText =
+    delayValue === -2
+      ? '测速中…'
+      : delayValue > 0 && delayValue < 1e6
+        ? `${delayValue} ms`
+        : delayValue >= 1e6
+          ? '超时'
+          : '--'
+
+  return (
+    <button
+      type="button"
+      className={`bz-node${selected ? ' sel' : ''}`}
+      disabled={member.kind === 'unresolved'}
+      onClick={() => onSelect(member)}
+    >
+      <span className="bz-nm" title={member.ref.name}>
+        {member.ref.name}
+        {now ? <span className="bz-lbl"> · {now}</span> : null}
+      </span>
+      {type ? <span className="bz-tag">{type}</span> : null}
+      <span
+        className={`bz-ping ${pingClass(delayValue)}`}
+        title={isPreset ? undefined : '点击测速'}
+        onClick={(e) => {
+          if (isPreset) return
+          e.preventDefault()
+          e.stopPropagation()
+          void onDelay()
+        }}
+      >
+        {isPreset ? '' : pingText}
+      </span>
+    </button>
+  )
+}
 
 const ProxyPage = () => {
   const { t } = useTranslation()
-
-  // 从 localStorage 恢复链式代理按钮状态
-  const [isChainMode, setIsChainMode] = useState(() => {
-    try {
-      const saved = localStorage.getItem('proxy-chain-mode-enabled')
-      return saved === 'true'
-    } catch {
-      return false
-    }
-  })
-
-  const [chainConfigData, dispatchChainConfigData] = useReducer(
-    (_: string | null, action: string | null) => action,
-    null as string | null,
-  )
-
+  const navigate = useNavigate()
   const { clashConfig } = useClashConfigData()
-  const { refreshClashConfig } = useAppRefreshers()
-
-  const updateChainConfigData = useCallback((value: string | null) => {
-    dispatchChainConfigData(value)
-  }, [])
+  const { refreshClashConfig, refreshProxy } = useAppRefreshers()
+  const { proxyView, isProxyViewPending } = useProxiesData()
+  const { verge } = useVerge()
+  const controls = useProxyControls()
+  const [testing, setTesting] = useState(false)
 
   const normalizedMode = clashConfig?.mode?.toLowerCase()
-  const curMode = isMode(normalizedMode) ? normalizedMode : undefined
-  const chainWarning = t('proxies.page.chain.warning')
+  const curMode: Mode =
+    normalizedMode === 'global' || normalizedMode === 'direct'
+      ? normalizedMode
+      : 'rule'
 
   const onChangeMode = useLockFn(async (mode: Mode) => {
     try {
-      // patchClashMode 在后端 PATCH 失败时会 reject，需提示用户而非静默失败
       await mutate(() => patchClashMode(mode), {
         id: 'patch-clash-mode',
         errorNotice: false,
@@ -68,142 +121,151 @@ const ProxyPage = () => {
     }
   })
 
-  const onToggleChainMode = useLockFn(async () => {
-    const newChainMode = !isChainMode
-
-    if (!newChainMode) {
-      // 退出链式代理模式时，清除链式代理配置
-      try {
-        debugLog('Exiting chain mode, clearing chain configuration')
-        const result = await mutate(
-          () => updateProxyChainConfigInRuntime(null),
-          {
-            id: 'update-proxy-chain-runtime',
-            errorNotice: false,
-          },
-        )
-        if (!result.ok) return
-        debugLog('Chain configuration cleared successfully')
-      } catch (error) {
-        console.error('Failed to clear chain configuration:', error)
-        showNotice.error(error)
-        return
-      }
-    }
-    setIsChainMode(newChainMode)
-    localStorage.setItem('proxy-chain-mode-enabled', newChainMode.toString())
-  })
-
-  // 当开启链式代理模式时，获取配置数据
   useEffect(() => {
-    if (!isChainMode) {
-      updateChainConfigData(null)
-      return
-    }
-
-    let cancelled = false
-
-    const fetchChainConfig = async () => {
-      try {
-        const exitNode = localStorage.getItem('proxy-chain-exit-node')
-
-        if (!exitNode) {
-          console.error('No proxy chain exit node found in localStorage')
-          if (!cancelled) {
-            updateChainConfigData('')
-          }
-          return
-        }
-
-        const configData = await getRuntimeProxyChainConfig(exitNode)
-        if (!cancelled) {
-          updateChainConfigData(configData || '')
-        }
-      } catch (error) {
-        console.error('Failed to get runtime proxy chain config:', error)
-        if (!cancelled) {
-          updateChainConfigData('')
-        }
-      }
-    }
-
-    fetchChainConfig().catch(() => {})
-
-    return () => {
-      cancelled = true
-    }
-  }, [isChainMode, updateChainConfigData])
-
-  useEffect(() => {
-    if (normalizedMode && !isMode(normalizedMode)) {
-      onChangeMode('rule').catch(() => {})
+    if (normalizedMode && !['rule', 'global', 'direct'].includes(normalizedMode)) {
+      void onChangeMode('rule')
     }
   }, [normalizedMode, onChangeMode])
 
+  const groups = useMemo<ProxyGroupView[]>(() => {
+    if (!proxyView) return []
+    if (curMode === 'global') {
+      return proxyView.global ? [proxyView.global] : []
+    }
+    return proxyView.groups.filter((g) => !g.hidden)
+  }, [proxyView, curMode])
+
+  const { handleProxyGroupChange } = useProxySelection({
+    onSuccess: () => void refreshProxy(),
+    onError: () => void refreshProxy(),
+  })
+
+  const onSelect = (group: ProxyGroupView, member: ResolvedProxyMember) => {
+    if (!['Selector', 'URLTest', 'Fallback'].includes(group.type)) return
+    if (!isInteractableMember(member)) return
+    handleProxyGroupChange(group, { name: member.ref.name })
+  }
+
+  const onTestAll = useLockFn(async () => {
+    if (!proxyView || testing) return
+    setTesting(true)
+    const timeout = verge?.default_latency_timeout || 10000
+    try {
+      await Promise.all(
+        groups.map(async (group) => {
+          const members = group.members
+            .map((m) => resolveMember(proxyView, m))
+            .filter(isInteractableMember)
+          await delayManager.checkListDelay(members, group.name, timeout)
+        }),
+      )
+    } finally {
+      setTesting(false)
+      void refreshProxy()
+      mutate(() => syncTrayProxySelection(), {
+        id: 'sync-tray-selection',
+        errorNotice: false,
+      }).catch(() => {})
+    }
+  })
+
   return (
-    <BasePage
-      full
-      contentStyle={{ height: '100%' }}
-      title={
-        isChainMode ? (
-          <Box
-            component="span"
-            data-tauri-drag-region="true"
-            sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}
-          >
-            {t('proxies.page.title.chainMode')}
-            <TooltipIcon
-              title={chainWarning}
-              icon={WarningRounded}
-              color="warning"
-              sx={{ p: 0.25 }}
+    <div className="bz-page">
+      <div className="bz-card">
+        <div className="bz-row bz-row-between" style={{ flexWrap: 'wrap' }}>
+          <div className="bz-row">
+            <span className="bz-lbl">代理模式</span>
+            <div className="bz-pills">
+              {MODES.map((m) => (
+                <button
+                  key={m.value}
+                  type="button"
+                  className={curMode === m.value ? 'on' : undefined}
+                  onClick={() => void onChangeMode(m.value)}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="bz-row">
+            <span className="bz-lbl">
+              {t('settings.sections.system.toggles.systemProxy')}
+            </span>
+            <BzSwitch
+              checked={controls.systemProxyOn}
+              onChange={(v) => void controls.toggleSystemProxy(v)}
             />
-          </Box>
-        ) : (
-          t('proxies.page.title.default')
-        )
-      }
-      header={
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-          <ProviderButton />
+          </div>
+          <div className="bz-row">
+            <span className="bz-lbl">TUN</span>
+            <BzSwitch
+              checked={controls.tunOn}
+              onChange={(v) => void controls.toggleTun(v)}
+            />
+          </div>
+        </div>
+      </div>
 
-          <ButtonGroup size="small">
-            {MODES.map((mode) => (
-              <Button
-                key={mode}
-                variant={mode === curMode ? 'contained' : 'outlined'}
-                onClick={() => onChangeMode(mode)}
-                sx={{ textTransform: 'capitalize' }}
-              >
-                {t(`proxies.page.modes.${mode}`)}
-              </Button>
-            ))}
-          </ButtonGroup>
-
-          <Button
-            size="small"
-            variant={isChainMode ? 'contained' : 'outlined'}
-            onClick={onToggleChainMode}
-            sx={{ ml: 1 }}
-            startIcon={
-              isChainMode ? (
-                <LanRounded fontSize="small" />
-              ) : (
-                <LanOutlined fontSize="small" />
-              )
-            }
+      <div className="bz-card">
+        <div className="bz-row bz-row-between">
+          <h3 style={{ margin: 0 }}>节点</h3>
+          <button
+            type="button"
+            className="bz-btn ghost"
+            disabled={testing || groups.length === 0}
+            onClick={() => void onTestAll()}
           >
-            {t('proxies.page.actions.toggleChain')}
-          </Button>
-        </Box>
-      }
-    >
-      <ProxyGroups
-        mode={curMode ?? 'rule'}
-        isChainMode={isChainMode}
-        chainConfigData={chainConfigData}
-      />
-    </BasePage>
+            {testing ? '测速中…' : '⚡ 全部测速'}
+          </button>
+        </div>
+        <div style={{ height: 12 }} />
+        {curMode === 'direct' ? (
+          <div className="bz-empty">直连模式下不使用节点</div>
+        ) : isProxyViewPending && !proxyView ? (
+          <div className="bz-empty">加载中…</div>
+        ) : groups.length === 0 ? (
+          <div className="bz-empty">
+            暂无节点，先到
+            <button
+              type="button"
+              className="bz-btn ghost small"
+              style={{ margin: '0 6px' }}
+              onClick={() => navigate('/profile')}
+            >
+              订阅
+            </button>
+            页导入订阅
+          </div>
+        ) : (
+          groups.map((group) => (
+            <div className="bz-group" key={group.name}>
+              <h4>
+                <span>
+                  {group.name}
+                  {group.now ? (
+                    <span className="bz-lbl"> · {group.now}</span>
+                  ) : null}
+                </span>
+                <span className="bz-lbl">{group.type}</span>
+              </h4>
+              {group.members.map((memberRef, i) => {
+                const member = resolveMember(proxyView!, memberRef)
+                return (
+                  <NodeRow
+                    key={`${group.name}-${i}-${member.ref.name}`}
+                    group={group}
+                    member={member}
+                    selected={group.now === member.ref.name}
+                    onSelect={(m) => onSelect(group, m)}
+                  />
+                )
+              })}
+            </div>
+          ))
+        )}
+      </div>
+    </div>
   )
 }
 

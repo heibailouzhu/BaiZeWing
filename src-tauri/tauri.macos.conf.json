@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "identifier": "com.baize.client",
-  "productName": "白泽",
+  "productName": "白泽之翼",
   "bundle": {
     "targets": ["app", "dmg"],
     "macOS": {

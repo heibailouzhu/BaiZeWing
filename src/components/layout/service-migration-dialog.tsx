@@ -1,5 +1,5 @@
 import { Alert } from '@mui/material'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { BaseDialog } from '@/components/base'
@@ -54,6 +54,13 @@ export const ServiceMigrationDialog = () => {
             runState.service === 'versionMismatch' ||
             runState.service === 'unavailable')),
   )
+
+  // 白泽之翼：启动时服务版本不符/未装不弹窗挡路，自动走 Sidecar；
+  // 只有用户主动请求服务（pendingAction，如开 TUN）时才弹此对话框，
+  // 避免误动用户已装的上游 Clash Verge 服务。
+  const autoSidecar =
+    needsDecision && canContinue && !runState?.pendingAction
+  const autoTriedRef = useRef(false)
 
   // One store entry to refresh, so there is nothing left to keep coherent by hand.
   const refreshRunState = async () => {
@@ -188,9 +195,17 @@ export const ServiceMigrationDialog = () => {
     setLoading(false)
   }
 
+  useEffect(() => {
+    if (!autoSidecar || loading || autoTriedRef.current) return
+    autoTriedRef.current = true
+    showNotice.info('系统服务版本不符，已自动使用 Sidecar 模式运行')
+    void handleContinue()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoSidecar, loading])
+
   return (
     <BaseDialog
-      open={open}
+      open={open && !autoSidecar}
       title={t('layout.components.serviceMigration.title')}
       okBtn={t(
         remedy === 'install'

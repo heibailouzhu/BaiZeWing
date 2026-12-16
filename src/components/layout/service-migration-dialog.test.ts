@@ -16,7 +16,11 @@ const store = vi.hoisted(() => ({
   runState: null as RunState | null,
 }))
 
-vi.mock('react', () => ({ useState: vi.fn() }))
+vi.mock('react', () => ({
+  useState: vi.fn(),
+  useEffect: vi.fn(),
+  useRef: (v: unknown) => ({ current: v }),
+}))
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }))
@@ -32,7 +36,7 @@ vi.mock('@/services/cmds', () => ({
   restartCore: vi.fn(),
 }))
 vi.mock('@/services/notice-service', () => ({
-  showNotice: { warning: vi.fn(), error: vi.fn(), success: vi.fn() },
+  showNotice: { warning: vi.fn(), error: vi.fn(), success: vi.fn(), info: vi.fn() },
 }))
 
 beforeEach(() => {

@@ -36,7 +36,11 @@ export const resolveThemeMode = (
   if (initialMode === 'dark' || initialMode === 'light') {
     return initialMode
   }
-  return detectSystemTheme()
+  if (initialMode === 'system') {
+    return detectSystemTheme()
+  }
+  // 白泽之翼默认深色（原型配色）
+  return 'dark'
 }
 
 export const setPreloadConfig = (config: IVergeConfig | null) => {
