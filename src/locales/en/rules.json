@@ -79,5 +79,18 @@
       },
       "title": "Edit Rules"
     }
+  },
+  "baize": {
+    "active": "Active rules",
+    "summary": "({{total}} total · mainland direct / rest via proxy)",
+    "empty": "No active rules yet. They appear after importing a subscription.",
+    "count": "{{n}} rules",
+    "searchPlaceholder": "Search rules (domain / type / policy)",
+    "noMatch": "No matching rules",
+    "source": "Rule source",
+    "ruleSet": "Rule set",
+    "ruleSetValue": "Subscription rules + BaiZeWing default direct rules",
+    "update": "Updates",
+    "updateValue": "With subscription updates"
   }
 }

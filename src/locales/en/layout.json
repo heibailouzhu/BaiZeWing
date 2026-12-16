@@ -57,5 +57,24 @@
       "restartCoreStopFailed": "The core could not be stopped safely, so the restart was cancelled",
       "quitCoreStopFailed": "The core could not be stopped safely, so quitting was cancelled"
     }
+  },
+  "baize": {
+    "brand": "BaiZeWing",
+    "core": "Core mihomo {{version}}",
+    "forkFrom": "Forked from Clash Verge Rev",
+    "topbar": {
+      "stopped": "Stopped",
+      "running": "Running · {{mode}}",
+      "notTakingOver": "Not taking over traffic · {{mode}}",
+      "startCore": "Start core",
+      "startingCore": "Starting…",
+      "startCoreFailed": "Failed to start core"
+    },
+    "modes": {
+      "rule": "Rule mode",
+      "global": "Global mode",
+      "direct": "Direct mode"
+    },
+    "autoSidecar": "System service version mismatch; running in Sidecar mode for this session"
   }
 }

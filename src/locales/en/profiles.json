@@ -217,5 +217,27 @@
     "qrViewer": {
       "title": "Subscription QR Code"
     }
+  },
+  "baize": {
+    "current": "Current subscription",
+    "subscription": "Subscription",
+    "unnamed": "Unnamed subscription",
+    "switch": "Use this",
+    "update": "🔄 Update",
+    "updating": "Updating…",
+    "delete": "Delete",
+    "confirmDelete": "Confirm delete?",
+    "used": "Used {{used}} / {{total}}",
+    "expire": "Expires",
+    "remaining": "Remaining",
+    "days": "{{days}} days",
+    "expired": "Expired",
+    "lastUpdate": "Last updated",
+    "empty": "No subscription yet. Paste a subscription link below to import.",
+    "add": "Add subscription",
+    "urlPlaceholder": "Paste XBoard subscription link (https://…)",
+    "import": "Import",
+    "importing": "Importing…",
+    "localOnly": "Clash YAML subscriptions supported. The link is stored locally only and never uploaded."
   }
 }

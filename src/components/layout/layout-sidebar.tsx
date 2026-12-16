@@ -25,9 +25,9 @@ export const LayoutSidebar = () => {
     <aside className="bz-side">
       <div className="bz-brand" data-tauri-drag-region="true">
         {/* logo 图片位：src/assets/image/baizewing-logo.png（新图标覆盖此文件即可） */}
-        <img className="bz-logo" src={logoUrl} alt="白泽之翼" />
+        <img className="bz-logo" src={logoUrl} alt={t('layout.baize.brand')} />
         <div>
-          <b>白泽之翼</b>
+          <b>{t('layout.baize.brand')}</b>
           <small>{appVersion ? `v${appVersion} · mihomo` : 'mihomo'}</small>
         </div>
         <UpdateButton className="the-newbtn" />
@@ -48,9 +48,9 @@ export const LayoutSidebar = () => {
       </nav>
 
       <div className="bz-ver">
-        内核 mihomo {coreVersion || '-'}
+        {t('layout.baize.core', { version: coreVersion || '-' })}
         <br />
-        上游 fork 自 Clash Verge Rev
+        {t('layout.baize.forkFrom')}
       </div>
     </aside>
   )

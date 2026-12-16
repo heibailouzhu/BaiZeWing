@@ -20,6 +20,7 @@ export const ServiceMigrationDialog = () => {
   const [loading, setLoading] = useState(false)
   const [stateRefreshFailed, setStateRefreshFailed] = useState(false)
   const [workflowIncomplete, setWorkflowIncomplete] = useState(false)
+  const [autoExhausted, setAutoExhausted] = useState(false)
   const { readRunState } = useAppReads()
   const runState = useRunState()
   // Whether the service needs a decision is derived once, in Rust, and travels with the
@@ -59,8 +60,8 @@ export const ServiceMigrationDialog = () => {
   // 只有用户主动请求服务（pendingAction，如开 TUN）时才弹此对话框，
   // 避免误动用户已装的上游 Clash Verge 服务。
   const autoSidecar =
-    needsDecision && canContinue && !runState?.pendingAction
-  const autoTriedRef = useRef(false)
+    needsDecision && canContinue && !runState?.pendingAction && !autoExhausted
+  const autoRunningRef = useRef(false)
 
   // One store entry to refresh, so there is nothing left to keep coherent by hand.
   const refreshRunState = async () => {
@@ -161,7 +162,7 @@ export const ServiceMigrationDialog = () => {
     setLoading(false)
   }
 
-  const handleContinue = async () => {
+  const handleContinue = async (quiet = false): Promise<boolean> => {
     setLoading(true)
     setWorkflowIncomplete(true)
     let startupError: unknown
@@ -175,33 +176,68 @@ export const ServiceMigrationDialog = () => {
     }
 
     let installRefreshSucceeded = false
+    let refreshedMode: string | undefined
     try {
-      await refreshRunState()
+      refreshedMode = (await refreshRunState())?.mode
       installRefreshSucceeded = true
     } catch (error) {
-      showNotice.error(
-        'layout.components.serviceMigration.errors.stateRefreshFailed',
-        error,
-      )
+      if (!quiet) {
+        showNotice.error(
+          'layout.components.serviceMigration.errors.stateRefreshFailed',
+          error,
+        )
+      }
     }
-    if (startupError) {
-      showNotice.error(
-        'layout.components.serviceMigration.errors.sidecarFailed',
-        startupError,
-      )
+    // The backend may have started Sidecar itself; that is success, not failure.
+    const running =
+      refreshedMode !== undefined && refreshedMode !== 'NotRunning'
+    if (startupError && !running) {
+      if (!quiet) {
+        showNotice.error(
+          'layout.components.serviceMigration.errors.sidecarFailed',
+          startupError,
+        )
+      }
     } else if (installRefreshSucceeded) {
       setWorkflowIncomplete(false)
     }
     setLoading(false)
+    return !startupError || running
   }
 
+  const handleContinueRef = useRef(handleContinue)
+  handleContinueRef.current = handleContinue
+
+  // 自动 Sidecar 失败不能把弹窗永久抑制、内核永远停着：退避重试至多 5 次，
+  // 耗尽后恢复弹窗让用户手动选（重装服务 / 继续 Sidecar）。
   useEffect(() => {
-    if (!autoSidecar || loading || autoTriedRef.current) return
-    autoTriedRef.current = true
-    showNotice.info('系统服务版本不符，已自动使用 Sidecar 模式运行')
-    void handleContinue()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoSidecar, loading])
+    if (!autoSidecar || autoRunningRef.current) return
+    autoRunningRef.current = true
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let wake: (() => void) | undefined
+    void (async () => {
+      showNotice.info('layout.baize.autoSidecar')
+      try {
+        for (let attempt = 1; attempt <= 5; attempt++) {
+          if (await handleContinueRef.current(true)) return
+          if (attempt < 5) {
+            await new Promise<void>((resolve) => {
+              wake = resolve
+              timer = setTimeout(resolve, 1000 * 2 ** (attempt - 1))
+            })
+          }
+        }
+        setAutoExhausted(true)
+        setWorkflowIncomplete(false)
+      } finally {
+        autoRunningRef.current = false
+      }
+    })()
+    return () => {
+      if (timer) clearTimeout(timer)
+      wake?.()
+    }
+  }, [autoSidecar])
 
   return (
     <BaseDialog

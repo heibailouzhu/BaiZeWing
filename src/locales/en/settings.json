@@ -715,5 +715,27 @@
       "installing": "Installing Service...",
       "uninstalling": "Uninstalling Service..."
     }
+  },
+  "baize": {
+    "general": "General",
+    "autoLaunch": "Launch at login",
+    "autoLaunchDesc": "Start automatically after login and minimize to tray",
+    "silentStart": "Silent start",
+    "silentStartDesc": "Do not show the main window on startup",
+    "autoUpdate": "Subscription auto-update",
+    "autoUpdateEvery": "Current subscription updates every {{hours}} hours",
+    "autoUpdatePanel": "Current subscription updates on the panel interval",
+    "autoUpdateAfterImport": "Takes effect after importing a subscription",
+    "autoUpdateNeedImport": "Import a subscription before setting auto-update",
+    "theme": "Theme",
+    "themeDark": "Dark",
+    "themeLight": "Light",
+    "themeSystem": "Follow system",
+    "language": "Language",
+    "version": "Version",
+    "clientVersion": "Client version",
+    "checkUpdate": "Check for updates",
+    "coreVersion": "Core version",
+    "coreVersionDesc": "mihomo {{version}} (bundled with the client)"
   }
 }

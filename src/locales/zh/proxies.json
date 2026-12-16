@@ -118,5 +118,18 @@
         "PASS": "跳过此项 (PASS)"
       }
     }
+  },
+  "baize": {
+    "proxyMode": "代理模式",
+    "nodes": "节点",
+    "testAll": "⚡ 全部测速",
+    "testing": "测速中…",
+    "timeout": "超时",
+    "clickToTest": "点击测速",
+    "directNoNodes": "直连模式下不使用节点",
+    "loading": "加载中…",
+    "noNodesPrefix": "暂无节点，先到",
+    "noNodesLink": "订阅",
+    "noNodesSuffix": "页导入订阅"
   }
 }

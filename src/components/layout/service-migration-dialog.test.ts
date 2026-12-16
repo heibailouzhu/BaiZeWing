@@ -36,7 +36,12 @@ vi.mock('@/services/cmds', () => ({
   restartCore: vi.fn(),
 }))
 vi.mock('@/services/notice-service', () => ({
-  showNotice: { warning: vi.fn(), error: vi.fn(), success: vi.fn(), info: vi.fn() },
+  showNotice: {
+    warning: vi.fn(),
+    error: vi.fn(),
+    success: vi.fn(),
+    info: vi.fn(),
+  },
 }))
 
 beforeEach(() => {
@@ -46,6 +51,7 @@ beforeEach(() => {
     .mockReturnValueOnce([false, vi.fn()])
     .mockReturnValueOnce([false, vi.fn()])
     .mockReturnValueOnce([true, vi.fn()])
+    .mockReturnValueOnce([false, vi.fn()])
 })
 
 it.each([

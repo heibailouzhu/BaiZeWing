@@ -12,5 +12,12 @@
       "exported": "诊断包已导出（已脱敏，可放心发送）",
       "exportFailed": "诊断包导出失败"
     }
+  },
+  "baize": {
+    "title": "连接日志",
+    "pause": "暂停",
+    "resume": "继续",
+    "searchPlaceholder": "搜索日志",
+    "empty": "暂无日志"
   }
 }

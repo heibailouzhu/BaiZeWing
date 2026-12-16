@@ -118,5 +118,18 @@
         "PASS": "Skips this rule when matched (PASS)"
       }
     }
+  },
+  "baize": {
+    "proxyMode": "Proxy mode",
+    "nodes": "Nodes",
+    "testAll": "⚡ Test all",
+    "testing": "Testing…",
+    "timeout": "Timeout",
+    "clickToTest": "Click to test",
+    "directNoNodes": "Nodes are not used in Direct mode",
+    "loading": "Loading…",
+    "noNodesPrefix": "No nodes yet. Go to",
+    "noNodesLink": "Profiles",
+    "noNodesSuffix": "to import a subscription"
   }
 }

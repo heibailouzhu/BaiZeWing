@@ -50,7 +50,7 @@ const LogPage = () => {
     <div className="bz-page">
       <div className="bz-card">
         <div className="bz-row bz-row-between">
-          <h3 style={{ margin: 0 }}>连接日志</h3>
+          <h3 style={{ margin: 0 }}>{t('logs.baize.title')}</h3>
           <div className="bz-row">
             <button
               type="button"
@@ -59,7 +59,7 @@ const LogPage = () => {
                 setClashLog((pre) => ({ ...pre!, enable: !enableLog }))
               }
             >
-              {enableLog ? '暂停' : '继续'}
+              {enableLog ? t('logs.baize.pause') : t('logs.baize.resume')}
             </button>
             <button
               type="button"
@@ -97,7 +97,7 @@ const LogPage = () => {
           </select>
           <input
             className="bz-input"
-            placeholder="搜索日志"
+            placeholder={t('logs.baize.searchPlaceholder')}
             value={keyword}
             onChange={(e) => setKeyword(e.target.value)}
           />
@@ -112,7 +112,7 @@ const LogPage = () => {
           }}
         >
           {filteredLogs.length === 0 ? (
-            <div className="bz-log-t">暂无日志</div>
+            <div className="bz-log-t">{t('logs.baize.empty')}</div>
           ) : (
             filteredLogs.map((log, i) => (
               <div key={i}>

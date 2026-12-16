@@ -26,9 +26,9 @@ import {
 } from '@/types/proxy-view'
 
 const MODES = [
-  { value: 'rule', label: '规则' },
-  { value: 'global', label: '全局' },
-  { value: 'direct', label: '直连' },
+  { value: 'rule', label: 'proxies.page.modes.rule' },
+  { value: 'global', label: 'proxies.page.modes.global' },
+  { value: 'direct', label: 'proxies.page.modes.direct' },
 ] as const
 type Mode = (typeof MODES)[number]['value']
 
@@ -47,22 +47,22 @@ const NodeRow = (props: {
   onSelect: (member: ResolvedProxyMember) => void
 }) => {
   const { group, member, selected, onSelect } = props
+  const { t } = useTranslation()
   const { delayValue, isPreset, onDelay } = useProxyDelayState(
     member,
     group.name,
   )
   const details = memberDetails(member)
-  const type =
-    member.kind === 'unresolved' ? '' : (details?.type ?? '')
+  const type = member.kind === 'unresolved' ? '' : (details?.type ?? '')
   const now = member.kind === 'group' ? member.group.now : undefined
 
   const pingText =
     delayValue === -2
-      ? '测速中…'
+      ? t('proxies.baize.testing')
       : delayValue > 0 && delayValue < 1e6
         ? `${delayValue} ms`
         : delayValue >= 1e6
-          ? '超时'
+          ? t('proxies.baize.timeout')
           : '--'
 
   return (
@@ -79,7 +79,7 @@ const NodeRow = (props: {
       {type ? <span className="bz-tag">{type}</span> : null}
       <span
         className={`bz-ping ${pingClass(delayValue)}`}
-        title={isPreset ? undefined : '点击测速'}
+        title={isPreset ? undefined : t('proxies.baize.clickToTest')}
         onClick={(e) => {
           if (isPreset) return
           e.preventDefault()
@@ -122,7 +122,10 @@ const ProxyPage = () => {
   })
 
   useEffect(() => {
-    if (normalizedMode && !['rule', 'global', 'direct'].includes(normalizedMode)) {
+    if (
+      normalizedMode &&
+      !['rule', 'global', 'direct'].includes(normalizedMode)
+    ) {
       void onChangeMode('rule')
     }
   }, [normalizedMode, onChangeMode])
@@ -174,7 +177,7 @@ const ProxyPage = () => {
       <div className="bz-card">
         <div className="bz-row bz-row-between" style={{ flexWrap: 'wrap' }}>
           <div className="bz-row">
-            <span className="bz-lbl">代理模式</span>
+            <span className="bz-lbl">{t('proxies.baize.proxyMode')}</span>
             <div className="bz-pills">
               {MODES.map((m) => (
                 <button
@@ -183,7 +186,7 @@ const ProxyPage = () => {
                   className={curMode === m.value ? 'on' : undefined}
                   onClick={() => void onChangeMode(m.value)}
                 >
-                  {m.label}
+                  {t(m.label)}
                 </button>
               ))}
             </div>
@@ -209,33 +212,33 @@ const ProxyPage = () => {
 
       <div className="bz-card">
         <div className="bz-row bz-row-between">
-          <h3 style={{ margin: 0 }}>节点</h3>
+          <h3 style={{ margin: 0 }}>{t('proxies.baize.nodes')}</h3>
           <button
             type="button"
             className="bz-btn ghost"
             disabled={testing || groups.length === 0}
             onClick={() => void onTestAll()}
           >
-            {testing ? '测速中…' : '⚡ 全部测速'}
+            {testing ? t('proxies.baize.testing') : t('proxies.baize.testAll')}
           </button>
         </div>
         <div style={{ height: 12 }} />
         {curMode === 'direct' ? (
-          <div className="bz-empty">直连模式下不使用节点</div>
+          <div className="bz-empty">{t('proxies.baize.directNoNodes')}</div>
         ) : isProxyViewPending && !proxyView ? (
-          <div className="bz-empty">加载中…</div>
+          <div className="bz-empty">{t('proxies.baize.loading')}</div>
         ) : groups.length === 0 ? (
           <div className="bz-empty">
-            暂无节点，先到
+            {t('proxies.baize.noNodesPrefix')}
             <button
               type="button"
               className="bz-btn ghost small"
               style={{ margin: '0 6px' }}
               onClick={() => navigate('/profile')}
             >
-              订阅
+              {t('proxies.baize.noNodesLink')}
             </button>
-            页导入订阅
+            {t('proxies.baize.noNodesSuffix')}
           </div>
         ) : (
           groups.map((group) => (

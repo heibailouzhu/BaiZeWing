@@ -1,6 +1,7 @@
 import { useLockFn } from 'ahooks'
 import dayjs from 'dayjs'
 import { useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { closeAllConnections } from 'tauri-plugin-mihomo-api'
 
 import { useProfiles } from '@/hooks/use-profiles'
@@ -42,6 +43,7 @@ const ProfileCard = (props: {
   onDelete: (uid: string) => void
 }) => {
   const { item, isCurrent, busy, onUpdate, onSwitch, onDelete } = props
+  const { t } = useTranslation()
   const [confirmDelete, setConfirmDelete] = useState(false)
   const extra = item.extra
   const used = (extra?.upload ?? 0) + (extra?.download ?? 0)
@@ -54,9 +56,13 @@ const ProfileCard = (props: {
 
   return (
     <div className="bz-card">
-      <h3>{isCurrent ? '当前订阅' : '订阅'}</h3>
+      <h3>
+        {isCurrent
+          ? t('profiles.baize.current')
+          : t('profiles.baize.subscription')}
+      </h3>
       <div className="bz-row bz-row-between">
-        <b>{item.name || '未命名订阅'}</b>
+        <b>{item.name || t('profiles.baize.unnamed')}</b>
         <div className="bz-row">
           {!isCurrent && (
             <button
@@ -65,7 +71,7 @@ const ProfileCard = (props: {
               disabled={busy}
               onClick={() => item.uid && onSwitch(item.uid)}
             >
-              切换使用
+              {t('profiles.baize.switch')}
             </button>
           )}
           {item.type === 'remote' && (
@@ -75,7 +81,7 @@ const ProfileCard = (props: {
               disabled={busy}
               onClick={() => item.uid && onUpdate(item.uid)}
             >
-              {busy ? '更新中…' : '🔄 更新订阅'}
+              {busy ? t('profiles.baize.updating') : t('profiles.baize.update')}
             </button>
           )}
           <button
@@ -93,7 +99,9 @@ const ProfileCard = (props: {
             }}
             onBlur={() => setConfirmDelete(false)}
           >
-            {confirmDelete ? '确认删除？' : '删除'}
+            {confirmDelete
+              ? t('profiles.baize.confirmDelete')
+              : t('profiles.baize.delete')}
           </button>
         </div>
       </div>
@@ -102,7 +110,10 @@ const ProfileCard = (props: {
         <>
           <div className="bz-row bz-row-between">
             <span className="bz-lbl">
-              已用 {fmtBytes(used)} / 共 {fmtBytes(total)}
+              {t('profiles.baize.used', {
+                used: fmtBytes(used),
+                total: fmtBytes(total),
+              })}
             </span>
             <span className="bz-lbl">{pct.toFixed(1)}%</span>
           </div>
@@ -114,17 +125,24 @@ const ProfileCard = (props: {
       <div className="bz-meta">
         {expire ? (
           <span>
-            到期时间 <b>{dayjs(expire * 1000).format('YYYY-MM-DD')}</b>
+            {t('profiles.baize.expire')}{' '}
+            <b>{dayjs(expire * 1000).format('YYYY-MM-DD')}</b>
           </span>
         ) : null}
         {daysLeft !== null ? (
           <span>
-            剩余 <b>{daysLeft >= 0 ? `${daysLeft} 天` : '已过期'}</b>
+            {t('profiles.baize.remaining')}{' '}
+            <b>
+              {daysLeft >= 0
+                ? t('profiles.baize.days', { days: daysLeft })
+                : t('profiles.baize.expired')}
+            </b>
           </span>
         ) : null}
         {item.updated ? (
           <span>
-            上次更新 <b>{dayjs(item.updated * 1000).fromNow()}</b>
+            {t('profiles.baize.lastUpdate')}{' '}
+            <b>{dayjs(item.updated * 1000).fromNow()}</b>
           </span>
         ) : null}
       </div>
@@ -133,6 +151,7 @@ const ProfileCard = (props: {
 }
 
 const ProfilePage = () => {
+  const { t } = useTranslation()
   const { profiles, patchProfiles, mutateProfiles } = useProfiles()
   const [url, setUrl] = useState('')
   const [importing, setImporting] = useState(false)
@@ -270,18 +289,18 @@ const ProfilePage = () => {
         />
       ) : (
         <div className="bz-card">
-          <h3>当前订阅</h3>
-          <div className="bz-empty">还没有订阅，在下方粘贴订阅链接导入</div>
+          <h3>{t('profiles.baize.current')}</h3>
+          <div className="bz-empty">{t('profiles.baize.empty')}</div>
         </div>
       )}
 
       <div className="bz-card">
-        <h3>添加订阅</h3>
+        <h3>{t('profiles.baize.add')}</h3>
         <div className="bz-row">
           <input
             className="bz-input"
             value={url}
-            placeholder="粘贴 XBoard 订阅链接（https://…）"
+            placeholder={t('profiles.baize.urlPlaceholder')}
             onChange={(e) => setUrl(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter') void onImport()
@@ -293,11 +312,13 @@ const ProfilePage = () => {
             disabled={importing || !url.trim()}
             onClick={() => void onImport()}
           >
-            {importing ? '导入中…' : '导入'}
+            {importing
+              ? t('profiles.baize.importing')
+              : t('profiles.baize.import')}
           </button>
         </div>
         <div className="bz-lbl" style={{ marginTop: 10 }}>
-          支持 Clash YAML 订阅；链接仅保存在本地，不会上传。
+          {t('profiles.baize.localOnly')}
         </div>
       </div>
 

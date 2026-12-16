@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 
 import { useVisibility } from '@/hooks/use-visibility'
 import { useAppRefreshers, useRulesData } from '@/providers/app-data-context'
@@ -9,6 +10,7 @@ const ruleType = (r: { type: unknown }) =>
     : ((r.type as { Unknown?: string })?.Unknown ?? 'Unknown')
 
 const RulesPage = () => {
+  const { t } = useTranslation()
   const { rules = [], ruleProviders } = useRulesData()
   const { refreshRules, refreshRuleProviders } = useAppRefreshers()
   const pageVisible = useVisibility()
@@ -21,7 +23,10 @@ const RulesPage = () => {
 
   // 摘要：按 规则类型+策略 聚合条数（原型 rule 行）
   const summary = useMemo(() => {
-    const map = new Map<string, { label: string; proxy: string; count: number }>()
+    const map = new Map<
+      string,
+      { label: string; proxy: string; count: number }
+    >()
     for (const r of rules) {
       const type = ruleType(r)
       const key = `${type}|${r.proxy}`
@@ -55,19 +60,20 @@ const RulesPage = () => {
     <div className="bz-page">
       <div className="bz-card">
         <h3>
-          生效规则{' '}
+          {t('rules.baize.active')}{' '}
           <span className="bz-lbl">
-            （共 {rules.length.toLocaleString()} 条 · 大陆直连 / 其余代理）
+            {t('rules.baize.summary', { total: rules.length.toLocaleString() })}
           </span>
         </h3>
         {summary.length === 0 ? (
-          <div className="bz-empty">暂无生效规则，导入订阅后显示</div>
+          <div className="bz-empty">{t('rules.baize.empty')}</div>
         ) : (
           summary.map((s) => (
             <div className="bz-rule" key={`${s.label}-${s.proxy}`}>
               <span className="bz-rule-main">{s.label}</span>
               <span>
-                {s.proxy} · {s.count.toLocaleString()} 条
+                {s.proxy} ·{' '}
+                {t('rules.baize.count', { n: s.count.toLocaleString() })}
               </span>
             </div>
           ))
@@ -75,7 +81,7 @@ const RulesPage = () => {
         <div className="bz-row" style={{ marginTop: 14 }}>
           <input
             className="bz-input"
-            placeholder="搜索规则（域名 / 类型 / 策略）"
+            placeholder={t('rules.baize.searchPlaceholder')}
             value={keyword}
             onChange={(e) => setKeyword(e.target.value)}
           />
@@ -83,7 +89,7 @@ const RulesPage = () => {
         {keyword.trim() && (
           <div style={{ marginTop: 8 }}>
             {filtered.length === 0 ? (
-              <div className="bz-empty">没有匹配的规则</div>
+              <div className="bz-empty">{t('rules.baize.noMatch')}</div>
             ) : (
               filtered.map((r, i) => (
                 <div className="bz-rule" key={i}>
@@ -100,14 +106,14 @@ const RulesPage = () => {
       </div>
 
       <div className="bz-card">
-        <h3>规则来源</h3>
+        <h3>{t('rules.baize.source')}</h3>
         {providers.length === 0 ? (
           <div className="bz-meta">
             <span>
-              规则集 <b>订阅内置规则 + 白泽之翼默认直连规则</b>
+              {t('rules.baize.ruleSet')} <b>{t('rules.baize.ruleSetValue')}</b>
             </span>
             <span>
-              更新 <b>随订阅更新</b>
+              {t('rules.baize.update')} <b>{t('rules.baize.updateValue')}</b>
             </span>
           </div>
         ) : (
@@ -115,7 +121,8 @@ const RulesPage = () => {
             <div className="bz-rule" key={p!.name}>
               <span className="bz-rule-main">{p!.name}</span>
               <span>
-                {typeof p!.behavior === 'string' ? p!.behavior : ''} · {p!.ruleCount.toLocaleString()} 条
+                {typeof p!.behavior === 'string' ? p!.behavior : ''} ·{' '}
+                {t('rules.baize.count', { n: p!.ruleCount.toLocaleString() })}
               </span>
             </div>
           ))

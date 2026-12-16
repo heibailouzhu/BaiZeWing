@@ -194,6 +194,25 @@ export interface TranslationResources {
       }
     }
     layout: {
+      baize: {
+        autoSidecar: string
+        brand: string
+        core: string
+        forkFrom: string
+        modes: {
+          direct: string
+          global: string
+          rule: string
+        }
+        topbar: {
+          notTakingOver: string
+          running: string
+          startCore: string
+          startCoreFailed: string
+          startingCore: string
+          stopped: string
+        }
+      }
       components: {
         navigation: {
           menu: {
@@ -260,6 +279,13 @@ export interface TranslationResources {
         showAscending: string
         showDescending: string
       }
+      baize: {
+        empty: string
+        pause: string
+        resume: string
+        searchPlaceholder: string
+        title: string
+      }
       feedback: {
         diagnostic: {
           exported: string
@@ -271,6 +297,28 @@ export interface TranslationResources {
       }
     }
     profiles: {
+      baize: {
+        add: string
+        confirmDelete: string
+        current: string
+        days: string
+        delete: string
+        empty: string
+        expire: string
+        expired: string
+        import: string
+        importing: string
+        lastUpdate: string
+        localOnly: string
+        remaining: string
+        subscription: string
+        switch: string
+        unnamed: string
+        update: string
+        updating: string
+        urlPlaceholder: string
+        used: string
+      }
       components: {
         card: {
           labels: {
@@ -492,6 +540,19 @@ export interface TranslationResources {
       }
     }
     proxies: {
+      baize: {
+        clickToTest: string
+        directNoNodes: string
+        loading: string
+        nodes: string
+        noNodesLink: string
+        noNodesPrefix: string
+        noNodesSuffix: string
+        proxyMode: string
+        testAll: string
+        testing: string
+        timeout: string
+      }
       components: {
         enums: {
           policies: {
@@ -614,6 +675,19 @@ export interface TranslationResources {
       }
     }
     rules: {
+      baize: {
+        active: string
+        count: string
+        empty: string
+        noMatch: string
+        ruleSet: string
+        ruleSetValue: string
+        searchPlaceholder: string
+        source: string
+        summary: string
+        update: string
+        updateValue: string
+      }
       feedback: {
         notifications: {
           provider: {
@@ -697,6 +771,28 @@ export interface TranslationResources {
       }
     }
     settings: {
+      baize: {
+        autoLaunch: string
+        autoLaunchDesc: string
+        autoUpdate: string
+        autoUpdateAfterImport: string
+        autoUpdateEvery: string
+        autoUpdateNeedImport: string
+        autoUpdatePanel: string
+        checkUpdate: string
+        clientVersion: string
+        coreVersion: string
+        coreVersionDesc: string
+        general: string
+        language: string
+        silentStart: string
+        silentStartDesc: string
+        theme: string
+        themeDark: string
+        themeLight: string
+        themeSystem: string
+        version: string
+      }
       components: {
         verge: {
           advanced: {

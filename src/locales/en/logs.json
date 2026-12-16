@@ -12,5 +12,12 @@
       "exported": "Diagnostics exported (redacted, safe to share)",
       "exportFailed": "Failed to export diagnostics"
     }
+  },
+  "baize": {
+    "title": "Connection logs",
+    "pause": "Pause",
+    "resume": "Resume",
+    "searchPlaceholder": "Search logs",
+    "empty": "No logs yet"
   }
 }

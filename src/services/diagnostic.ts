@@ -48,7 +48,7 @@ async function buildDiagnosticBundle() {
 
   return {
     exportedAt: new Date().toISOString(),
-    app: { name: '白泽', version: appVersion },
+    app: { name: '白泽之翼 BaiZeWing', version: appVersion },
     core: { version: coreVersion },
     platform: navigator.platform,
     profiles,

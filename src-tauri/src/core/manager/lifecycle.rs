@@ -377,7 +377,17 @@ impl CoreManager {
 
     #[tracing::instrument(skip_all, level = "info", fields(status = tracing::field::Empty, tun_disabled = false, readiness_generation = tracing::field::Empty))]
     pub async fn continue_with_sidecar(&self, service_rejection: Option<&str>) -> Result<()> {
-        if !self.try_start_config_update() {
+        // Startup races a config update (profile import, initial generate); waiting
+        // briefly beats leaving the core stopped until the user intervenes.
+        let mut claimed = self.try_start_config_update();
+        for _ in 0..50 {
+            if claimed {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+            claimed = self.try_start_config_update();
+        }
+        if !claimed {
             return Err(report_sidecar_failure(
                 anyhow::anyhow!("configuration update is already running"),
                 service_rejection,
@@ -626,7 +636,10 @@ impl CoreManager {
         if matches!(startup, StartupDecision::Wait) {
             self.rollback_failed_start().await;
             #[cfg(target_os = "macos")]
-            crate::utils::resolve::dns::sync_public_dns().await;
+            {
+                crate::utils::resolve::dns::sync_public_dns().await;
+                self.spawn_sidecar_fallback_for_unusable_service();
+            }
             #[cfg(target_os = "windows")]
             self.try_sidecar_after_service_unavailable().await?;
             return Ok(());
@@ -676,6 +689,40 @@ impl CoreManager {
         }
 
         result
+    }
+
+    /// A present-but-unusable Service (e.g. an upstream Clash Verge service whose
+    /// version does not match) must not leave the core stopped: fall back to
+    /// Sidecar for this session without touching that service. Runs after the
+    /// current start releases its locks, reusing the manual continuation path
+    /// (TUN write-off, config generation, proxy apply) unchanged.
+    #[cfg(target_os = "macos")]
+    fn spawn_sidecar_fallback_for_unusable_service(&self) {
+        use crate::core::runstate::{RUN_STATE, ServiceHealth};
+
+        let state = RUN_STATE.state();
+        if state.pending.is_some() || state.op_in_flight || state.sidecar_allowed || Handle::global().is_exiting() {
+            return;
+        }
+        if !matches!(
+            state.health,
+            ServiceHealth::VersionMismatch | ServiceHealth::Unavailable(_)
+        ) {
+            return;
+        }
+        logging!(
+            warn,
+            Type::Core,
+            "Service is unusable ({:?}); starting Sidecar for this session instead of leaving the core stopped",
+            state.health
+        );
+        crate::process::AsyncHandler::spawn(|| async move {
+            // Let the Wait-ing start unwind and release the config/lifecycle locks.
+            tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+            if let Err(error) = Self::global().continue_with_sidecar(None).await {
+                logging!(error, Type::Core, "automatic Sidecar fallback failed: {error:#}");
+            }
+        });
     }
 
     #[cfg(target_os = "windows")]

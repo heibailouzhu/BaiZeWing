@@ -79,5 +79,18 @@
       },
       "title": "编辑规则"
     }
+  },
+  "baize": {
+    "active": "生效规则",
+    "summary": "（共 {{total}} 条 · 大陆直连 / 其余代理）",
+    "empty": "暂无生效规则，导入订阅后显示",
+    "count": "{{n}} 条",
+    "searchPlaceholder": "搜索规则（域名 / 类型 / 策略）",
+    "noMatch": "没有匹配的规则",
+    "source": "规则来源",
+    "ruleSet": "规则集",
+    "ruleSetValue": "订阅内置规则 + 白泽之翼默认直连规则",
+    "update": "更新",
+    "updateValue": "随订阅更新"
   }
 }

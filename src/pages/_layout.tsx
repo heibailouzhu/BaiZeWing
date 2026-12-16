@@ -1,7 +1,7 @@
 import { ThemeProvider } from '@mui/material'
 import dayjs from 'dayjs'
 import relativeTime from 'dayjs/plugin/relativeTime'
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Outlet, useNavigate } from 'react-router'
 
@@ -22,7 +22,10 @@ import { useVisibility } from '@/hooks/use-visibility'
 import { useWindowDecorations } from '@/hooks/use-window'
 import { useClashConfigData } from '@/providers/app-data-context'
 import { useEventBus } from '@/services/bus'
+import { continueWithSidecar, restartCore } from '@/services/cmds'
+import { mutate } from '@/services/mutate'
 import { handleNoticeMessage } from '@/services/notice-handlers'
+import { showNotice } from '@/services/notice-service'
 import { useThemeMode } from '@/services/states'
 import parseTraffic from '@/utils/parse-traffic'
 
@@ -38,13 +41,15 @@ import 'dayjs/locale/zh-cn'
 dayjs.extend(relativeTime)
 
 const MODE_LABEL: Record<string, string> = {
-  rule: '规则模式',
-  global: '全局模式',
-  direct: '直连模式',
+  rule: 'layout.baize.modes.rule',
+  global: 'layout.baize.modes.global',
+  direct: 'layout.baize.modes.direct',
 }
 
 /** 原型顶栏：状态点 + 运行状态/模式 + 实时上下行速率 */
 const TopBar = () => {
+  const { t } = useTranslation()
+  const [starting, setStarting] = useState(false)
   const { clashConfig } = useClashConfigData()
   const { runningMode, systemProxyOn, tunOn } = useProxyControls()
   const pageVisible = useVisibility()
@@ -54,12 +59,39 @@ const TopBar = () => {
 
   const running = runningMode !== 'NotRunning'
   const active = running && (systemProxyOn || tunOn)
-  const modeLabel = MODE_LABEL[clashConfig?.mode?.toLowerCase() ?? ''] ?? ''
+  const modeLabel = t(
+    MODE_LABEL[clashConfig?.mode?.toLowerCase() ?? ''] ??
+      'layout.baize.modes.rule',
+  )
   const statusText = !running
-    ? '已停止'
+    ? t('layout.baize.topbar.stopped')
     : active
-      ? `运行中 · ${modeLabel || '规则模式'}`
-      : `未接管流量 · ${modeLabel || '规则模式'}`
+      ? t('layout.baize.topbar.running', { mode: modeLabel })
+      : t('layout.baize.topbar.notTakingOver', { mode: modeLabel })
+
+  // 自救入口：内核停着时一键拉起。服务不可用时先走 Sidecar 续行，
+  // 服务正常时直接重启内核。
+  const onStartCore = async () => {
+    if (starting) return
+    setStarting(true)
+    try {
+      try {
+        await mutate(() => continueWithSidecar(), {
+          id: 'continue-with-sidecar',
+          errorNotice: false,
+        })
+      } catch {
+        await mutate(() => restartCore(), {
+          id: 'restart-core',
+          errorNotice: false,
+        })
+      }
+    } catch (error) {
+      showNotice.error('layout.baize.topbar.startCoreFailed', error)
+    } finally {
+      setStarting(false)
+    }
+  }
 
   const [up, upUnit] = parseTraffic(traffic?.up || 0)
   const [down, downUnit] = parseTraffic(traffic?.down || 0)
@@ -68,6 +100,18 @@ const TopBar = () => {
     <div className="bz-topbar" data-tauri-drag-region="true">
       <div className={`bz-dot${active ? '' : ' off'}`} />
       <div className="bz-st">{statusText}</div>
+      {!running && (
+        <button
+          type="button"
+          className="bz-btn small"
+          disabled={starting}
+          onClick={() => void onStartCore()}
+        >
+          {starting
+            ? t('layout.baize.topbar.startingCore')
+            : t('layout.baize.topbar.startCore')}
+        </button>
+      )}
       <div className="bz-traffic">
         <span>
           ↑ <b>{up}</b> {upUnit}/s
