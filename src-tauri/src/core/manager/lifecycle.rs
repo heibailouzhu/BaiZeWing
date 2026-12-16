@@ -334,13 +334,21 @@ enum HandoffOutcome {
     Failed,
 }
 
+/// The shared system service refuses a Sidecar reservation while another
+/// client (typically an upstream Clash Verge) holds an active core session.
+/// That is recoverable by quitting the other client, so it must not surface
+/// as a hard failure; the frontend explains it and Start core retries.
+pub(crate) fn is_active_service_session_error(error: &anyhow::Error) -> bool {
+    format!("{error:#}").contains("active or recovering core session")
+}
+
 fn report_sidecar_failure(error: anyhow::Error, service_rejection: Option<&str>) -> anyhow::Error {
     let error = match service_rejection {
         Some(reason) => error.context(format!("Service core rejected: {reason}; Sidecar fallback failed")),
         None => error,
     };
     // Proxy failures have their own pending state and recovery dialog.
-    if SysproxyFailure::from_chain(&error).is_none() {
+    if SysproxyFailure::from_chain(&error).is_none() && !is_active_service_session_error(&error) {
         crate::core::notification::record_sidecar_failure(format!("{error:#}").into());
     }
     error
@@ -719,8 +727,29 @@ impl CoreManager {
         crate::process::AsyncHandler::spawn(|| async move {
             // Let the Wait-ing start unwind and release the config/lifecycle locks.
             tokio::time::sleep(std::time::Duration::from_millis(300)).await;
-            if let Err(error) = Self::global().continue_with_sidecar(None).await {
-                logging!(error, Type::Core, "automatic Sidecar fallback failed: {error:#}");
+            // If another client holds the service core session, keep retrying
+            // briefly so quitting it lets BaiZeWing start without a click.
+            for attempt in 1..=12 {
+                match Self::global().continue_with_sidecar(None).await {
+                    Ok(()) => return,
+                    Err(error) if is_active_service_session_error(&error) && attempt < 12 => {
+                        logging!(
+                            warn,
+                            Type::Core,
+                            "Sidecar fallback waiting for the other client's core session to end (attempt {attempt})"
+                        );
+                        tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+                        if Handle::global().is_exiting()
+                            || !matches!(*Self::global().get_running_mode(), RunningMode::NotRunning)
+                        {
+                            return;
+                        }
+                    }
+                    Err(error) => {
+                        logging!(error, Type::Core, "automatic Sidecar fallback failed: {error:#}");
+                        return;
+                    }
+                }
             }
         });
     }

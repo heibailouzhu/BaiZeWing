@@ -441,7 +441,7 @@ impl Tray {
         );
 
         let tooltip = format!(
-            "白泽 {}\n{}: {}\n{}: {}\n{}: {}",
+            "白泽之翼 {}\n{}: {}\n{}: {}\n{}: {}",
             reassembled_version,
             sys_proxy_text,
             switch_str(system_proxy),

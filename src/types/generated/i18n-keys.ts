@@ -166,6 +166,7 @@ export const translationKeys = [
   'layout.baize.modes.global',
   'layout.baize.modes.direct',
   'layout.baize.autoSidecar',
+  'layout.baize.upstreamRunning',
   'logs.page.title',
   'logs.actions.showDescending',
   'logs.actions.showAscending',

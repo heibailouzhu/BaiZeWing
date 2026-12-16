@@ -212,6 +212,7 @@ export interface TranslationResources {
           startingCore: string
           stopped: string
         }
+        upstreamRunning: string
       }
       components: {
         navigation: {

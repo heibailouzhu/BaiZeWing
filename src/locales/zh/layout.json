@@ -75,6 +75,7 @@
       "global": "全局模式",
       "direct": "直连模式"
     },
-    "autoSidecar": "系统服务版本不符，已自动使用 Sidecar 模式运行"
+    "autoSidecar": "系统服务版本不符，已自动使用 Sidecar 模式运行",
+    "upstreamRunning": "检测到 Clash Verge 正在运行并占用内核会话，白泽之翼暂时无法启动内核。请先退出 Clash Verge，再点「启动内核」。"
   }
 }

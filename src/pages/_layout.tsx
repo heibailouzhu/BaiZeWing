@@ -8,7 +8,10 @@ import { Outlet, useNavigate } from 'react-router'
 import { BaseErrorBoundary } from '@/components/base'
 import { LayoutSidebar } from '@/components/layout/layout-sidebar'
 import { NoticeManager } from '@/components/layout/notice-manager'
-import { ServiceMigrationDialog } from '@/components/layout/service-migration-dialog'
+import {
+  isActiveServiceSessionError,
+  ServiceMigrationDialog,
+} from '@/components/layout/service-migration-dialog'
 import { SysproxyPrivilegeDialog } from '@/components/layout/sysproxy-privilege-dialog'
 import {
   WindowControls,
@@ -80,14 +83,24 @@ const TopBar = () => {
           id: 'continue-with-sidecar',
           errorNotice: false,
         })
-      } catch {
+      } catch (sidecarError) {
+        // Clash Verge holds the service core session; restarting would hit
+        // the same wall. Tell the user the one step that unblocks it.
+        if (isActiveServiceSessionError(sidecarError)) {
+          showNotice.warning('layout.baize.upstreamRunning')
+          return
+        }
         await mutate(() => restartCore(), {
           id: 'restart-core',
           errorNotice: false,
         })
       }
     } catch (error) {
-      showNotice.error('layout.baize.topbar.startCoreFailed', error)
+      if (isActiveServiceSessionError(error)) {
+        showNotice.warning('layout.baize.upstreamRunning')
+      } else {
+        showNotice.error('layout.baize.topbar.startCoreFailed', error)
+      }
     } finally {
       setStarting(false)
     }
