@@ -159,6 +159,27 @@ async function updateHashCache(targetPath) {
   }
 }
 
+// Dependency mirror: archived copies in our own repo (orphan branch
+// `deps-mirror`, see the deps-mirror-20261216 release notes). Used only when
+// an upstream download fails, so a vanished upstream cannot block packaging.
+const MIRROR_BASE =
+  'https://raw.githubusercontent.com/heibailouzhu/BaiZeWing/deps-mirror/deps-mirror-20261216'
+const MIRROR_STABLE_VERSION = 'v1.19.35'
+const MIRROR_ALPHA_VERSION = 'alpha-3b5380e'
+const MIRRORED_FILES = new Set([
+  'country.mmdb',
+  'GeoLite2-ASN.mmdb',
+  'geosite.dat',
+  'geoip.dat',
+])
+const mirrorURLFor = (url) => {
+  const base = url.split('/').pop()
+  if (MIRRORED_FILES.has(base) || base.startsWith('clash-verge-service-ipc-')) {
+    return `${MIRROR_BASE}/${base}`
+  }
+  return null
+}
+
 // Mihomo release maps
 const META_ALPHA_VERSION_URL =
   'https://github.com/MetaCubeX/mihomo/releases/download/Prerelease-Alpha/version.txt'
@@ -229,7 +250,8 @@ async function getLatestAlphaVersion() {
     await setCachedVersion('META_ALPHA_VERSION', META_ALPHA_VERSION)
   } catch (err) {
     log_error('Error fetching latest alpha version:', err.message)
-    process.exit(1)
+    META_ALPHA_VERSION = MIRROR_ALPHA_VERSION
+    log_error(`Falling back to mirrored alpha version: ${META_ALPHA_VERSION}`)
   }
 }
 
@@ -261,7 +283,8 @@ async function getLatestReleaseVersion() {
     await setCachedVersion('META_VERSION', META_VERSION)
   } catch (err) {
     log_error('Error fetching latest release version:', err.message)
-    process.exit(1)
+    META_VERSION = MIRROR_STABLE_VERSION
+    log_error(`Falling back to mirrored release version: ${META_VERSION}`)
   }
 }
 
@@ -282,6 +305,7 @@ function clashMetaAlpha() {
     exeFile: `${name}${isWin ? '.exe' : ''}`,
     zipFile: `${name}-${META_ALPHA_VERSION}.${urlExt}`,
     downloadURL: `${META_ALPHA_URL_PREFIX}/${name}-${META_ALPHA_VERSION}.${urlExt}`,
+    mirrorURL: `${MIRROR_BASE}/${name}-${MIRROR_ALPHA_VERSION}.${urlExt}`,
   }
 }
 
@@ -295,10 +319,22 @@ function clashMeta() {
     exeFile: `${name}${isWin ? '.exe' : ''}`,
     zipFile: `${name}-${META_VERSION}.${urlExt}`,
     downloadURL: `${META_URL_PREFIX}/${META_VERSION}/${name}-${META_VERSION}.${urlExt}`,
+    mirrorURL: `${MIRROR_BASE}/${name}-${MIRROR_STABLE_VERSION}.${urlExt}`,
   }
 }
 
-async function downloadFile(url, outPath) {
+async function downloadFile(url, outPath, fallbackURL) {
+  try {
+    await downloadOnce(url, outPath)
+  } catch (err) {
+    const mirror = fallbackURL ?? mirrorURLFor(url)
+    if (!mirror || mirror === url) throw err
+    log_error(`Upstream download failed (${err.message}); trying mirror: ${mirror}`)
+    await downloadOnce(mirror, outPath)
+  }
+}
+
+async function downloadOnce(url, outPath) {
   const options = {}
   const httpProxy =
     process.env.HTTP_PROXY ||
@@ -343,7 +379,7 @@ async function downloadFile(url, outPath) {
 }
 
 async function resolveSidecar(binInfo) {
-  const { name, targetFile, zipFile, exeFile, downloadURL } = binInfo
+  const { name, targetFile, zipFile, exeFile, downloadURL, mirrorURL } = binInfo
   const sidecarPath = path.join(SIDECAR_DIR, targetFile)
   await fsp.mkdir(SIDECAR_DIR, { recursive: true })
 
@@ -359,7 +395,7 @@ async function resolveSidecar(binInfo) {
 
   try {
     if (!fs.existsSync(tempZip)) {
-      await downloadFile(downloadURL, tempZip)
+      await downloadFile(downloadURL, tempZip, mirrorURL)
     }
 
     if (zipFile.endsWith('.zip')) {
