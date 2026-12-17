@@ -174,7 +174,11 @@ const MIRRORED_FILES = new Set([
 ])
 const mirrorURLFor = (url) => {
   const base = url.split('/').pop()
-  if (MIRRORED_FILES.has(base) || base.startsWith('clash-verge-service-ipc-')) {
+  // No mirror fallback for the service package: deps-mirror still holds the
+  // old shared-identity (clash-verge-service) archive, and falling back to it
+  // would silently reinstall the upstream-shared service. Refresh the mirror
+  // with the baizewing-service-ipc package before re-enabling a fallback here.
+  if (MIRRORED_FILES.has(base)) {
     return `${MIRROR_BASE}/${base}`
   }
   return null
@@ -300,8 +304,8 @@ function clashMetaAlpha() {
   const isWin = platform === 'win32'
   const urlExt = isWin ? 'zip' : 'gz'
   return {
-    name: 'verge-mihomo-alpha',
-    targetFile: `verge-mihomo-alpha-${SIDECAR_HOST}${isWin ? '.exe' : ''}`,
+    name: 'baizewing-mihomo-alpha',
+    targetFile: `baizewing-mihomo-alpha-${SIDECAR_HOST}${isWin ? '.exe' : ''}`,
     exeFile: `${name}${isWin ? '.exe' : ''}`,
     zipFile: `${name}-${META_ALPHA_VERSION}.${urlExt}`,
     downloadURL: `${META_ALPHA_URL_PREFIX}/${name}-${META_ALPHA_VERSION}.${urlExt}`,
@@ -314,8 +318,8 @@ function clashMeta() {
   const isWin = platform === 'win32'
   const urlExt = isWin ? 'zip' : 'gz'
   return {
-    name: 'verge-mihomo',
-    targetFile: `verge-mihomo-${SIDECAR_HOST}${isWin ? '.exe' : ''}`,
+    name: 'baizewing-mihomo',
+    targetFile: `baizewing-mihomo-${SIDECAR_HOST}${isWin ? '.exe' : ''}`,
     exeFile: `${name}${isWin ? '.exe' : ''}`,
     zipFile: `${name}-${META_VERSION}.${urlExt}`,
     downloadURL: `${META_URL_PREFIX}/${META_VERSION}/${name}-${META_VERSION}.${urlExt}`,
@@ -547,9 +551,9 @@ const resolvePlugin = async () => {
 // Service executable permissions
 const resolveServicePermission = async () => {
   const serviceExecutables = [
-    'clash-verge-service*',
-    'clash-verge-service-install*',
-    'clash-verge-service-uninstall*',
+    'baizewing-service*',
+    'baizewing-service-install*',
+    'baizewing-service-uninstall*',
   ]
   const hashCache = await loadHashCache()
   let hasChanges = false
@@ -582,9 +586,9 @@ const resolveServicePermission = async () => {
 
 // Other resources
 const SERVICE_BINARIES = [
-  'clash-verge-service',
-  'clash-verge-service-install',
-  'clash-verge-service-uninstall',
+  'baizewing-service',
+  'baizewing-service-install',
+  'baizewing-service-uninstall',
 ]
 
 function serviceFileInfo(name) {
@@ -662,7 +666,7 @@ async function resolveServiceBundle() {
     SIDECAR_HOST,
     platform,
   )
-  const tempDir = path.join(TEMP_DIR, 'clash-verge-service-ipc')
+  const tempDir = path.join(TEMP_DIR, 'baizewing-service-ipc')
   const tempArchive = path.join(tempDir, archiveFile)
 
   await fsp.mkdir(tempDir, { recursive: true })
@@ -677,7 +681,7 @@ async function resolveServiceBundle() {
         .getEntries()
         .forEach(
           (entry) =>
-            void log_debug('"clash-verge-service-ipc" entry:', entry.entryName),
+            void log_debug('"baizewing-service-ipc" entry:', entry.entryName),
         )
       zip.extractAllTo(tempDir, true)
     } else {
@@ -715,8 +719,8 @@ const CORE_HASHES_NSH = path.join(
 async function resolveCoreHashes() {
   const lines = []
   for (const [define, name] of [
-    ['MIHOMO_SHA256', 'verge-mihomo'],
-    ['MIHOMO_ALPHA_SHA256', 'verge-mihomo-alpha'],
+    ['MIHOMO_SHA256', 'baizewing-mihomo'],
+    ['MIHOMO_ALPHA_SHA256', 'baizewing-mihomo-alpha'],
   ]) {
     const sidecar = path.join(SIDECAR_DIR, `${name}-${SIDECAR_HOST}.exe`)
     const digest = createHash('sha256')
@@ -767,13 +771,13 @@ const resolveUnSetDnsScript = () =>
 
 const tasks = [
   {
-    name: 'verge-mihomo-alpha',
+    name: 'baizewing-mihomo-alpha',
     func: () =>
       getLatestAlphaVersion().then(() => resolveSidecar(clashMetaAlpha())),
     retry: 5,
   },
   {
-    name: 'verge-mihomo',
+    name: 'baizewing-mihomo',
     func: () =>
       getLatestReleaseVersion().then(() => resolveSidecar(clashMeta())),
     retry: 5,

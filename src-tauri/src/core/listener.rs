@@ -941,13 +941,13 @@ mod tests {
     #[test]
     fn proxy_settings_keep_the_camel_case_command_contract() -> anyhow::Result<()> {
         let settings = serde_json::from_value::<super::ProxyPortSettings>(json!({
-            "mixedPort": 7897,
-            "socks": { "enabled": false, "port": 7898 },
+            "mixedPort": 7898,
+            "socks": { "enabled": false, "port": 7900 },
             "http": { "enabled": false, "port": 7899 },
             "redir": { "enabled": false, "port": 7895 },
             "tproxy": { "enabled": false, "port": 7896 }
         }))?;
-        assert_eq!(settings.mixed_port, 7897);
+        assert_eq!(settings.mixed_port, 7898);
         Ok(())
     }
 }

@@ -65,7 +65,7 @@ const SettingPage = () => {
             mixedPort: port,
             socks: {
               enabled: verge?.verge_socks_enabled ?? false,
-              port: verge?.verge_socks_port ?? 7898,
+              port: verge?.verge_socks_port ?? 7900,
             },
             http: {
               enabled: verge?.verge_http_enabled ?? false,

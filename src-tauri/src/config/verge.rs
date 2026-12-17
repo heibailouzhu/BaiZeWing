@@ -285,7 +285,19 @@ pub struct IVergeTheme {
 }
 
 impl IVerge {
-    pub const VALID_CLASH_CORES: &'static [&'static str] = &["verge-mihomo", "verge-mihomo-alpha"];
+    pub const VALID_CLASH_CORES: &'static [&'static str] = &["baizewing-mihomo", "baizewing-mihomo-alpha"];
+
+    /// Map a stored core name to its current equivalent. Configs written before
+    /// the 1.1.0 service/core rename still name `verge-mihomo[-alpha]`; those
+    /// migrate to the renamed cores (keeping the alpha choice) rather than
+    /// being treated as invalid and reset to the stable core.
+    pub fn normalize_clash_core(core: &str) -> Option<&'static str> {
+        match core.trim() {
+            "baizewing-mihomo" | "verge-mihomo" => Some("baizewing-mihomo"),
+            "baizewing-mihomo-alpha" | "verge-mihomo-alpha" => Some("baizewing-mihomo-alpha"),
+            _ => None,
+        }
+    }
 
     pub async fn validate_and_fix_config() -> Result<()> {
         let config_path = dirs::verge_path()?;
@@ -297,24 +309,37 @@ impl IVerge {
         let mut needs_fix = false;
 
         if let Some(ref core) = config.clash_core {
-            let core_str = core.trim();
-            if core_str.is_empty() || !Self::VALID_CLASH_CORES.contains(&core_str) {
-                logging!(
-                    warn,
-                    Type::Config,
-                    "启动时发现无效的clash_core配置: '{}', 将自动修正为 'verge-mihomo'",
-                    core
-                );
-                config.clash_core = Some("verge-mihomo".into());
-                needs_fix = true;
+            match Self::normalize_clash_core(core) {
+                Some(normalized) if normalized != core.trim() => {
+                    logging!(
+                        info,
+                        Type::Config,
+                        "启动时将旧clash_core配置 '{}' 迁移为 '{}'",
+                        core,
+                        normalized
+                    );
+                    config.clash_core = Some(normalized.into());
+                    needs_fix = true;
+                }
+                Some(_) => {}
+                None => {
+                    logging!(
+                        warn,
+                        Type::Config,
+                        "启动时发现无效的clash_core配置: '{}', 将自动修正为 'baizewing-mihomo'",
+                        core
+                    );
+                    config.clash_core = Some("baizewing-mihomo".into());
+                    needs_fix = true;
+                }
             }
         } else {
             logging!(
                 info,
                 Type::Config,
-                "启动时发现未配置clash_core, 将设置为默认值 'verge-mihomo'"
+                "启动时发现未配置clash_core, 将设置为默认值 'baizewing-mihomo'"
             );
-            config.clash_core = Some("verge-mihomo".into());
+            config.clash_core = Some("baizewing-mihomo".into());
             needs_fix = true;
         }
 
@@ -347,7 +372,11 @@ impl IVerge {
     }
 
     pub fn get_valid_clash_core(&self) -> String {
-        self.clash_core.clone().unwrap_or_else(|| "verge-mihomo".into())
+        self.clash_core
+            .as_deref()
+            .and_then(Self::normalize_clash_core)
+            .unwrap_or("baizewing-mihomo")
+            .into()
     }
 
     pub async fn new() -> Self {
@@ -377,7 +406,7 @@ impl IVerge {
         Self {
             app_log_max_size: Some(128),
             app_log_max_count: Some(8),
-            clash_core: Some("verge-mihomo".into()),
+            clash_core: Some("baizewing-mihomo".into()),
             language: Some(clash_verge_i18n::system_language().into()),
             theme_mode: Some("dark".into()),
             #[cfg(not(target_os = "windows"))]
@@ -414,7 +443,7 @@ impl IVerge {
             #[cfg(target_os = "linux")]
             verge_tproxy_enabled: Some(false),
             verge_mixed_port: Some(network::ports::DEFAULT_MIXED),
-            verge_socks_port: Some(7898),
+            verge_socks_port: Some(network::ports::DEFAULT_SOCKS),
             verge_socks_enabled: Some(false),
             verge_port: Some(7899),
             verge_http_enabled: Some(false),
@@ -561,5 +590,36 @@ impl IVerge {
         } else {
             LevelFilter::Info
         }
+    }
+}
+
+#[cfg(test)]
+mod clash_core_name_tests {
+    use super::IVerge;
+
+    #[test]
+    fn legacy_core_names_migrate_preserving_alpha() {
+        assert_eq!(IVerge::normalize_clash_core("verge-mihomo"), Some("baizewing-mihomo"));
+        assert_eq!(
+            IVerge::normalize_clash_core("verge-mihomo-alpha"),
+            Some("baizewing-mihomo-alpha")
+        );
+        assert_eq!(
+            IVerge::normalize_clash_core(" baizewing-mihomo-alpha "),
+            Some("baizewing-mihomo-alpha")
+        );
+        assert_eq!(IVerge::normalize_clash_core("clash-meta"), None);
+        assert_eq!(IVerge::normalize_clash_core(""), None);
+    }
+
+    #[test]
+    fn valid_core_falls_back_for_unknown_or_missing() {
+        let mut verge = IVerge::template();
+        verge.clash_core = Some("verge-mihomo-alpha".into());
+        assert_eq!(verge.get_valid_clash_core(), "baizewing-mihomo-alpha");
+        verge.clash_core = Some("bogus".into());
+        assert_eq!(verge.get_valid_clash_core(), "baizewing-mihomo");
+        verge.clash_core = None;
+        assert_eq!(verge.get_valid_clash_core(), "baizewing-mihomo");
     }
 }

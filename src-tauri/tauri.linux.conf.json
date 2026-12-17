@@ -25,11 +25,11 @@
       }
     },
     "externalBin": [
-      "./sidecar/clash-verge-service",
-      "./sidecar/clash-verge-service-install",
-      "./sidecar/clash-verge-service-uninstall",
-      "./sidecar/verge-mihomo",
-      "./sidecar/verge-mihomo-alpha"
+      "./sidecar/baizewing-service",
+      "./sidecar/baizewing-service-install",
+      "./sidecar/baizewing-service-uninstall",
+      "./sidecar/baizewing-mihomo",
+      "./sidecar/baizewing-mihomo-alpha"
     ]
   }
 }

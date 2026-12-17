@@ -130,3 +130,22 @@
 - `tmpl.rs` 的 `ITEM_SCRIPT`：上游若改动默认脚本模板，rebase 后把白泽规则脚本重新接上；注意 `script.rs:24` 的 fast-path 比对的是模板常量，改模板即改行为。
 - `tauri.conf.json` 的 updater endpoints：发版前必须换成真实地址 + 自己的 pubkey（见更新服务器模板 DEPLOY.md）。
 - i18n 生成文件冲突时重跑 `generate-i18n-keys.mjs` 覆盖。
+
+## 6. v1.1.0 服务改名隔离（与上游共存）
+
+- 服务改走自有 fork `heibailouzhu/clash-verge-service-ipc` v2.9.0（lib 名仍
+  `clash_verge_service_ipc`）：服务身份 slug=`baizewing-service`、Windows 服务名
+  `baizewing_service`、macOS service id `com.baize.client.service`，二进制
+  `baizewing-service[-install|-uninstall]`，Release 资产
+  `baizewing-service-ipc-v2.9.0-<target>.(zip|tar.gz)`。
+- 内核 sidecar 改名 `baizewing-mihomo[-alpha]`（externalBin、prebuild、NSIS、
+  前后端核心名全链路）；旧配置 `clash_core: verge-mihomo[-alpha]` 启动时迁移
+  为新名（保留 alpha 选择）。
+- 默认混合端口 7897→7898（避开上游）；默认 socks 端口 7898→7900（避开新混合
+  端口）；已存配置端口不强制改。
+- NSIS 不再杀/删上游进程、服务与旧注册表/快捷方式，只管 `baizewing_service`
+  与自家文件；macOS 不再把上游 `io.github.clashverge.helper` 当自家服务标记。
+- prebuild 的 deps-mirror 回退对服务包已去掉（镜像里是旧共享身份包，回退会
+  装回共享服务）；镜像刷新为 baizewing 包后再恢复。
+- 共存守卫 `reserve_sidecar_coexisting` 保留作兜底（新身份下共享守卫已是
+  自家的，fallback 锁 `baizewing.core-execution.lock` 无害）。

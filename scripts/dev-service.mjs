@@ -78,9 +78,9 @@ export async function prepareDevelopmentService() {
     }
   }
   const executables = [
-    'clash-verge-service',
-    'clash-verge-service-install',
-    'clash-verge-service-uninstall',
+    'baizewing-service',
+    'baizewing-service-install',
+    'baizewing-service-uninstall',
     'service-integration-driver',
   ].map((name) => {
     const executable = artifacts.get(name)
@@ -107,14 +107,14 @@ export async function ensureDevelopmentService({
   const extension = platform === 'win32' ? '.exe' : ''
   const installer = join(
     serviceDirectory,
-    `clash-verge-service-install${extension}`,
+    `baizewing-service-install${extension}`,
   )
   const host = execFileSync('rustc', ['-vV'], { encoding: 'utf8' }).match(
     /^host: (.+)$/m,
   )?.[1]
   if (!host) throw new Error('rustc did not report its host target')
   const args = ['--prepare-install', '--ensure']
-  for (const name of ['verge-mihomo', 'verge-mihomo-alpha']) {
+  for (const name of ['baizewing-mihomo', 'baizewing-mihomo-alpha']) {
     args.push(
       '--core',
       `${name}${extension}`,

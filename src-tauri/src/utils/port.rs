@@ -33,9 +33,9 @@ mod tests {
 
     #[test]
     fn skips_reserved_and_unavailable_ports() {
-        let reserved = HashSet::from([7898, 7899]);
-        let port = find_next_available_port(7897, &reserved, |candidate| candidate != 7900);
-        assert_eq!(port, Some(7901));
+        let reserved = HashSet::from([7899, 7900]);
+        let port = find_next_available_port(7898, &reserved, |candidate| candidate != 7901);
+        assert_eq!(port, Some(7902));
     }
 
     #[test]

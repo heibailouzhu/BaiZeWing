@@ -17,10 +17,15 @@ use std::path::Path;
 use tauri_plugin_mihomo::MihomoExt as _;
 use tauri_plugin_shell::ShellExt as _;
 
-/// Sidecar execution guard. The shared guard coordinates with the system
-/// service; when a foreign client (upstream Clash Verge) holds that service's
-/// core session, BaiZeWing falls back to its own lock so its Sidecar core can
-/// still run alongside instead of being refused by a service it does not own.
+/// Sidecar execution guard. Since 1.1.0 the service identity is BaiZeWing's
+/// own (`baizewing-service`), so the shared guard no longer coordinates with
+/// upstream Clash Verge and a foreign client cannot hold it. The fallback to
+/// BaiZeWing's own lock is kept as a harmless safety net: if the shared guard
+/// ever reports a held session (e.g. a leftover core from a crashed run, or a
+/// future identity change), the Sidecar core can still start instead of being
+/// refused outright. Both the shared guard (via the forked service library)
+/// and the fallback lock (`baizewing.core-execution.lock`) are already scoped
+/// to the new identity.
 enum SidecarGuard {
     Shared(clash_verge_service_ipc::execution::CoreExecutionGuard),
     Own(std::fs::File),
@@ -57,7 +62,7 @@ async fn reserve_sidecar_coexisting() -> Result<SidecarGuard> {
             logging!(
                 warn,
                 Type::Core,
-                "Shared core execution is held by another client ({detail}); using BaiZeWing's own Sidecar lock"
+                "Shared core execution is held ({detail}); using BaiZeWing's own Sidecar lock"
             );
             let path = std::env::temp_dir().join("baizewing.core-execution.lock");
             let file = std::fs::OpenOptions::new()
@@ -82,7 +87,7 @@ async fn reserve_sidecar_coexisting() -> Result<SidecarGuard> {
 
 pub(super) fn explain_core_occupancy(error: anyhow::Error) -> anyhow::Error {
     let detail = error.to_string();
-    if detail.starts_with("process verge-mihomo") && detail.ends_with("; refusing a second core") {
+    if detail.starts_with("process baizewing-mihomo") && detail.ends_with("; refusing a second core") {
         error.context(clash_verge_i18n::t!("core.alreadyRunning").into_owned())
     } else {
         error
@@ -587,8 +592,8 @@ mod readiness_tests {
     #[test]
     fn core_occupancy_explanation_preserves_the_original_error() {
         for detail in [
-            "process verge-mihomo remains after IPC failure; refusing a second core",
-            "process verge-mihomo-alpha.exe (PID 123) is still running; refusing a second core",
+            "process baizewing-mihomo remains after IPC failure; refusing a second core",
+            "process baizewing-mihomo-alpha.exe (PID 123) is still running; refusing a second core",
         ] {
             let error = super::explain_core_occupancy(anyhow::anyhow!(detail));
             assert_eq!(error.to_string(), clash_verge_i18n::t!("core.alreadyRunning"));
