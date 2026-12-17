@@ -325,12 +325,12 @@ mod tests {
     fn configured_ports_include_disabled_listener_assignments() {
         let ports = configured_listener_ports(&IClashTemp::template(), &IVerge::template());
         assert!(ports.contains(&7900));
-        assert!(ports.contains(&7899));
+        assert!(ports.contains(&7901));
         assert!(!ports.contains(&7898), "the default mixed port must not reserve itself");
         assert!(ports.contains(&9098));
         #[cfg(not(target_os = "windows"))]
-        assert!(ports.contains(&7895));
+        assert!(ports.contains(&7902));
         #[cfg(target_os = "linux")]
-        assert!(ports.contains(&7896));
+        assert!(ports.contains(&7903));
     }
 }

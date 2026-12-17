@@ -69,15 +69,15 @@ const SettingPage = () => {
             },
             http: {
               enabled: verge?.verge_http_enabled ?? false,
-              port: verge?.verge_port ?? 7899,
+              port: verge?.verge_port ?? 7901,
             },
             redir: {
               enabled: verge?.verge_redir_enabled ?? false,
-              port: verge?.verge_redir_port ?? 7895,
+              port: verge?.verge_redir_port ?? 7902,
             },
             tproxy: {
               enabled: verge?.verge_tproxy_enabled ?? false,
-              port: verge?.verge_tproxy_port ?? 7896,
+              port: verge?.verge_tproxy_port ?? 7903,
             },
           }),
         { id: 'save-proxy-ports', errorNotice: false },

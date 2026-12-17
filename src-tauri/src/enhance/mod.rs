@@ -858,6 +858,24 @@ fn merge_dns_config(mut config: Mapping, mut dns_config: Mapping) -> (Mapping, M
     (config, applied)
 }
 
+/// Subscription templates commonly pin `dns.listen` to 7874, and our own
+/// pre-1.1.1 dns_config default was `:53` — both are the upstream values, so
+/// two cores fed the same subscription cannot bind DNS at once. Move those
+/// exact legacy ports to our own DNS port, host part preserved; any other
+/// listen value is a deliberate choice and stays.
+fn rewrite_legacy_dns_listen(mut config: Mapping) -> Mapping {
+    let Some(dns) = config.get_mut("dns").and_then(Value::as_mapping_mut) else {
+        return config;
+    };
+    if let Some(Value::String(listen)) = dns.get_mut("listen")
+        && let Some((host, port)) = listen.rsplit_once(':')
+        && matches!(port.parse::<u16>(), Ok(7874) | Ok(53))
+    {
+        *listen = format!("{host}:{}", constants::network::ports::DEFAULT_DNS);
+    }
+    config
+}
+
 /// Returns the merged config and the non-empty fields owned by the DNS page.
 async fn apply_dns_settings(config: Mapping, enable_dns_settings: bool) -> (Mapping, Mapping) {
     if enable_dns_settings && let Ok(app_dir) = dirs::app_home_dir() {
@@ -1062,6 +1080,7 @@ pub async fn enhance(
 
     notify_discarded_keys(authoritative.overridden(&authoritative, &authoritative.current(&config)));
     let config = authoritative.enforce(config);
+    let config = rewrite_legacy_dns_listen(config);
     let config = ensure_lan_bind_address(config);
 
     let config = cleanup_proxy_groups(config);
@@ -1531,12 +1550,29 @@ mod authoritative_field_tests {
 mod tests {
     use super::{
         AuthoritativeFields, ChainItem, ChainType, Mapping, cleanup_proxy_groups, ensure_lan_bind_address,
-        process_global_items, process_profile_items, use_keys,
+        process_global_items, process_profile_items, rewrite_legacy_dns_listen, use_keys,
     };
     use std::collections::HashMap;
 
     fn mapping(yaml: &str) -> serde_yaml_ng::Mapping {
         serde_yaml_ng::from_str(yaml).expect("test config should be valid")
+    }
+
+    #[test]
+    fn legacy_dns_listen_ports_move_to_our_dns_port() {
+        for (input, expected) in [
+            ("0.0.0.0:7874", "0.0.0.0:7875"),
+            (":53", ":7875"),
+            ("[::]:7874", "[::]:7875"),
+            ("127.0.0.1:1053", "127.0.0.1:1053"),
+        ] {
+            let config = rewrite_legacy_dns_listen(mapping(&format!("dns: {{listen: '{input}'}}")));
+            assert_eq!(
+                config.get("dns").and_then(|dns| dns.get("listen")).and_then(|v| v.as_str()),
+                Some(expected),
+                "{input}"
+            );
+        }
     }
 
     #[tokio::test]

@@ -337,7 +337,7 @@ pub(super) async fn init_dns_config() -> Result<()> {
         ("enable".into(), Value::Bool(true)),
         // Must match the frontend default used for authoritative `dns.ipv6`.
         ("ipv6".into(), Value::Bool(true)),
-        ("listen".into(), Value::String(":53".into())),
+        ("listen".into(), Value::String(":7875".into())),
         ("enhanced-mode".into(), Value::String("fake-ip".into())),
         ("fake-ip-range".into(), Value::String("198.18.0.1/16".into())),
         ("fake-ip-range6".into(), Value::String("fdfe:dcba:9876::1/64".into())),

@@ -193,9 +193,11 @@ impl IClashTemp {
                 Value::Number(val_num) => val_num.as_u64().map(|u| u as u16),
                 _ => None,
             })
-            .unwrap_or(7895);
-        if port == 0 {
-            port = 7895;
+            .unwrap_or(network::ports::DEFAULT_REDIR);
+        // 7895 was the shared upstream default; stored configs carrying it
+        // verbatim move to our own default so both cores can run at once.
+        if port == 0 || port == 7895 {
+            port = network::ports::DEFAULT_REDIR;
         }
         port
     }
@@ -210,7 +212,7 @@ impl IClashTemp {
                 _ => None,
             })
             .unwrap_or(network::ports::DEFAULT_TPROXY);
-        if port == 0 {
+        if port == 0 || port == 7896 {
             port = network::ports::DEFAULT_TPROXY;
         }
         port
@@ -227,7 +229,9 @@ impl IClashTemp {
             })
             .unwrap_or(network::ports::DEFAULT_MIXED);
 
-        if port == 0 {
+        // 7897 was the shared upstream default (and what pre-1.1.0 stored
+        // configs still carry); move it to our own default.
+        if port == 0 || port == 7897 {
             port = network::ports::DEFAULT_MIXED;
         }
 
@@ -243,7 +247,9 @@ impl IClashTemp {
                 _ => None,
             })
             .unwrap_or(network::ports::DEFAULT_SOCKS);
-        if port == 0 {
+        // 7898 was the shared upstream socks default; it is our mixed
+        // default now, so a stored 7898 would collide with our own core.
+        if port == 0 || port == 7898 {
             port = network::ports::DEFAULT_SOCKS;
         }
         port
@@ -257,9 +263,9 @@ impl IClashTemp {
                 Value::Number(val_num) => val_num.as_u64().map(|u| u as u16),
                 _ => None,
             })
-            .unwrap_or(7899);
-        if port == 0 {
-            port = 7899;
+            .unwrap_or(network::ports::DEFAULT_HTTP);
+        if port == 0 || port == 7899 {
+            port = network::ports::DEFAULT_HTTP;
         }
         port
     }
@@ -276,13 +282,17 @@ impl IClashTemp {
                         false => Cow::Borrowed(val_str),
                     };
 
-                    SocketAddr::from_str(&val).ok().map(|s| s.to_string())
+                    SocketAddr::from_str(&val).ok().map(|mut s| {
+                        // 9097 was the shared upstream default; stored configs
+                        // carrying it move to our own default, host preserved.
+                        if s.port() == 9097 {
+                            s.set_port(9098);
+                        }
+                        s.to_string()
+                    })
                 }
                 None => None,
             })
-            // 9097 was the shared upstream default; stored configs carrying it
-            // verbatim move to our own default so both cores can run at once.
-            .filter(|addr| addr != "127.0.0.1:9097")
             .unwrap_or_else(|| "127.0.0.1:9098".into())
     }
 
@@ -337,7 +347,7 @@ fn test_clash_info() {
         ClashInfo {
             mixed_port: port,
             socks_port: 7900,
-            port: 7899,
+            port: 7901,
             server: server.into(),
             secret: None,
         }
@@ -365,6 +375,10 @@ fn test_clash_info() {
     assert_eq!(get_case(8888, "192.168.1.1:8080"), get_result(8888, "192.168.1.1:8080"));
 
     assert_eq!(get_case(8888, "192.168.1.1:80800"), get_result(8888, "127.0.0.1:9098"));
+
+    // Stored legacy upstream defaults migrate to our offset defaults.
+    assert_eq!(get_case(7897, "127.0.0.1:9097"), get_result(7898, "127.0.0.1:9098"));
+    assert_eq!(get_case(7897, "0.0.0.0:9097"), get_result(7898, "127.0.0.1:9098"));
 }
 
 #[derive(Default, Debug, Clone, Deserialize, Serialize, PartialEq, Eq, specta::Type)]

@@ -4,13 +4,18 @@ pub mod network {
     pub const DEFAULT_EXTERNAL_CONTROLLER: &str = "127.0.0.1:9098";
 
     pub mod ports {
+        // Every default is offset from the upstream Clash Verge defaults
+        // (mixed 7897, socks 7898, http 7899, redir 7895, tproxy 7896,
+        // controller 9097, subscription DNS 7874) so both apps' cores can
+        // listen at the same time.
         #[cfg(not(target_os = "windows"))]
-        pub const DEFAULT_REDIR: u16 = 7895;
+        pub const DEFAULT_REDIR: u16 = 7902;
         #[cfg(target_os = "linux")]
-        pub const DEFAULT_TPROXY: u16 = 7896;
+        pub const DEFAULT_TPROXY: u16 = 7903;
         pub const DEFAULT_MIXED: u16 = 7898;
         pub const DEFAULT_SOCKS: u16 = 7900;
-        pub const DEFAULT_HTTP: u16 = 7899;
+        pub const DEFAULT_HTTP: u16 = 7901;
+        pub const DEFAULT_DNS: u16 = 7875;
     }
 }
 
