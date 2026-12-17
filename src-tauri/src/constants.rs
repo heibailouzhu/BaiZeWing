@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 pub mod network {
-    pub const DEFAULT_EXTERNAL_CONTROLLER: &str = "127.0.0.1:9097";
+    pub const DEFAULT_EXTERNAL_CONTROLLER: &str = "127.0.0.1:9098";
 
     pub mod ports {
         #[cfg(not(target_os = "windows"))]

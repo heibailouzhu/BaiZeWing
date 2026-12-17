@@ -327,7 +327,7 @@ mod tests {
         assert!(ports.contains(&7900));
         assert!(ports.contains(&7899));
         assert!(!ports.contains(&7898), "the default mixed port must not reserve itself");
-        assert!(ports.contains(&9097));
+        assert!(ports.contains(&9098));
         #[cfg(not(target_os = "windows"))]
         assert!(ports.contains(&7895));
         #[cfg(target_os = "linux")]
