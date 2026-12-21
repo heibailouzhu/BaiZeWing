@@ -165,16 +165,17 @@ const DEFAULT_DNS_CONFIG = {
     '*.msftncsi.com',
     'www.msftconnecttest.com',
   ],
-  'default-nameserver': [
-    '223.6.6.6',
-    '8.8.8.8',
-    '2400:3200::1',
-    '2001:4860:4860::8888',
+  // Bootstrap only: plain IPs to resolve DoH endpoint hostnames.
+  'default-nameserver': ['223.5.5.5', '119.29.29.29'],
+  // Industry standard: domestic DoH for the main resolver pool.
+  nameserver: [
+    'https://dns.alidns.com/dns-query',
+    'https://doh.pub/dns-query',
   ],
-  // Plain DNS only: no preset DoH (security software may flag it).
-  nameserver: ['223.6.6.6', '8.8.8.8'],
   fallback: [],
   'nameserver-policy': {},
+  // Empty on purpose: enhance injects domestic DoH only when the
+  // subscription lacks its own, so we never override it here.
   'proxy-server-nameserver': [],
   'direct-nameserver': [],
   'direct-nameserver-follow-policy': false,

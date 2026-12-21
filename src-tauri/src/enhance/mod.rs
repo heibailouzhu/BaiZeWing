@@ -876,10 +876,19 @@ fn rewrite_legacy_dns_listen(mut config: Mapping) -> Mapping {
     config
 }
 
-/// Plain-IP resolvers for proxy-server domains. No DoH by default: an
-/// unsigned process doing encrypted DNS looks like monitoring evasion to
-/// security software, so node domains resolve over ordinary DNS.
-const PROXY_SERVER_NAMESERVERS: [&str; 2] = ["223.6.6.6", "8.8.8.8"];
+/// Industry-standard resolvers for proxy-server domains: domestic DoH in
+/// IP form, so node hostnames resolve encrypted (no plaintext leak, no
+/// poisoning) without depending on bootstrap DNS to resolve the DoH
+/// endpoint itself. The user chose this knowing security software may
+/// flag encrypted DNS from an unsigned process.
+const PROXY_SERVER_NAMESERVERS: [&str; 2] = [
+    "https://223.5.5.5/dns-query",
+    "https://1.12.12.12/dns-query",
+];
+
+/// Bootstrap resolvers: plain-IP DNS, only for resolving DoH endpoint
+/// hostnames. Never used for node or browsing domains.
+const BOOTSTRAP_NAMESERVERS: [&str; 2] = ["223.5.5.5", "119.29.29.29"];
 
 /// A resolver entry that can answer with a fake-ip: the system resolver
 /// (which may point at another client's fake-ip DNS), loopback (our own or
@@ -919,8 +928,8 @@ fn resolver_entries(value: Option<&Value>) -> Vec<std::string::String> {
 /// Without `proxy-server-nameserver`, mihomo resolves node domains through
 /// the main nameserver path, where a fake-ip answer (from the system
 /// resolver pointing at a fake-ip DNS, or a loopback DNS listener) makes
-/// every node dial a synthetic 198.18.x address and time out. Inject plain
-/// DNS when the field is missing/empty, drop entries that can answer
+/// every node dial a synthetic 198.18.x address and time out. Inject
+/// domestic DoH when the field is missing/empty, drop entries that can answer
 /// fake-ip while respecting the subscription's own resolvers, and strip
 /// `system` from `default-nameserver` for the same reason. Persisted
 /// fake-ip leases are disabled so a stale cache cannot resurrect them.
@@ -943,13 +952,13 @@ fn ensure_proxy_server_resolution(mut config: Mapping) -> Mapping {
     };
     dns.insert("proxy-server-nameserver".into(), Value::Sequence(proxy_ns));
 
-    if dns.contains_key("default-nameserver") {
+    {
         let safe: Vec<std::string::String> = resolver_entries(dns.get("default-nameserver"))
             .into_iter()
             .filter(|entry| !resolver_can_answer_fake_ip(entry))
             .collect();
         let default_ns: Vec<Value> = if safe.is_empty() {
-            PROXY_SERVER_NAMESERVERS.iter().map(|ns| Value::from(*ns)).collect()
+            BOOTSTRAP_NAMESERVERS.iter().map(|ns| Value::from(*ns)).collect()
         } else {
             safe.into_iter().map(|ns| Value::String(ns.into())).collect()
         };
@@ -1672,7 +1681,7 @@ mod tests {
             let config = ensure_proxy_server_resolution(mapping(yaml));
             assert_eq!(
                 config["dns"]["proxy-server-nameserver"],
-                mapping("x: [223.6.6.6, 8.8.8.8]")["x"],
+                mapping("x: ['https://223.5.5.5/dns-query', 'https://1.12.12.12/dns-query']")["x"],
                 "{yaml}"
             );
             assert_eq!(config["profile"]["store-fake-ip"], Value::Bool(false));
@@ -1704,11 +1713,11 @@ mod tests {
         ));
         assert_eq!(
             only_unsafe["dns"]["proxy-server-nameserver"],
-            mapping("x: [223.6.6.6, 8.8.8.8]")["x"]
+            mapping("x: ['https://223.5.5.5/dns-query', 'https://1.12.12.12/dns-query']")["x"]
         );
         assert_eq!(
             only_unsafe["dns"]["default-nameserver"],
-            mapping("x: [223.6.6.6, 8.8.8.8]")["x"]
+            mapping("x: [223.5.5.5, 119.29.29.29]")["x"]
         );
     }
 

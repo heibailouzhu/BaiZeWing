@@ -363,20 +363,18 @@ pub(super) async fn init_dns_config() -> Result<()> {
         ),
         (
             "default-nameserver".into(),
+            // Bootstrap only: plain IPs to resolve DoH endpoint hostnames.
             Value::Sequence(vec![
-                Value::String("223.6.6.6".into()),
-                Value::String("8.8.8.8".into()),
-                Value::String("2400:3200::1".into()),
-                Value::String("2001:4860:4860::8888".into()),
+                Value::String("223.5.5.5".into()),
+                Value::String("119.29.29.29".into()),
             ]),
         ),
         (
             "nameserver".into(),
-            // Plain DNS only: no preset DoH (security software may flag
-            // encrypted DNS from an unsigned process as evasion).
+            // Industry standard: domestic DoH for the main resolver pool.
             Value::Sequence(vec![
-                Value::String("223.6.6.6".into()),
-                Value::String("8.8.8.8".into()),
+                Value::String("https://dns.alidns.com/dns-query".into()),
+                Value::String("https://doh.pub/dns-query".into()),
             ]),
         ),
         ("fallback".into(), Value::Sequence(vec![])),
@@ -384,6 +382,9 @@ pub(super) async fn init_dns_config() -> Result<()> {
             "nameserver-policy".into(),
             Value::Mapping(serde_yaml_ng::Mapping::new()),
         ),
+        // Kept empty in the template: a non-empty value here would override
+        // the subscription's own resolvers via merge; the enhance layer
+        // injects domestic DoH only when the subscription lacks them.
         ("proxy-server-nameserver".into(), Value::Sequence(vec![])),
         ("direct-nameserver".into(), Value::Sequence(vec![])),
         ("direct-nameserver-follow-policy".into(), Value::Bool(false)),
