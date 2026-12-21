@@ -118,8 +118,13 @@ jobs:
           set -euo pipefail
           VERSION="${TAG#v}"
           mkdir -p release-assets
-          find artifacts -type f \( -name '*.dmg' -o -name '*.exe' \) -exec cp {} release-assets/ \;
-          cp artifacts/BaizeWing-macOS-arm64/**/macos/*.app.tar.gz release-assets/BaiZeWing-macOS-arm64.app.tar.gz 2>/dev/null || cp $(find artifacts/BaizeWing-macOS-arm64 -name '*.app.tar.gz' | head -1) release-assets/BaiZeWing-macOS-arm64.app.tar.gz
+          # GitHub strips non-ASCII from release asset names, so rename the
+          # Chinese-named bundles to ASCII before upload and reference the
+          # renamed files in latest.json.
+          cp "$(find artifacts/BaizeWing-Windows-x64 -name '*.exe' | head -1)" "release-assets/BaiZeWing_${VERSION}_x64-setup.exe"
+          cp "$(find artifacts/BaizeWing-macOS-arm64 -name '*.dmg' | head -1)" "release-assets/BaiZeWing_${VERSION}_aarch64.dmg"
+          cp "$(find artifacts/BaizeWing-macOS-x64 -name '*.dmg' | head -1)" "release-assets/BaiZeWing_${VERSION}_x64.dmg"
+          cp $(find artifacts/BaizeWing-macOS-arm64 -name '*.app.tar.gz' | head -1) release-assets/BaiZeWing-macOS-arm64.app.tar.gz
           cp $(find artifacts/BaizeWing-macOS-x64 -name '*.app.tar.gz' | head -1) release-assets/BaiZeWing-macOS-x64.app.tar.gz
           python3 - <<'EOF'
           import glob, json, os
@@ -137,9 +142,11 @@ jobs:
               "platforms": {
                   "darwin-aarch64": entry('artifacts/BaizeWing-macOS-arm64/**/*.app.tar.gz', 'BaiZeWing-macOS-arm64.app.tar.gz'),
                   "darwin-x86_64": entry('artifacts/BaizeWing-macOS-x64/**/*.app.tar.gz', 'BaiZeWing-macOS-x64.app.tar.gz'),
-                  "windows-x86_64": entry('artifacts/BaizeWing-Windows-x64/**/*.exe'),
+                  "windows-x86_64": entry('artifacts/BaizeWing-Windows-x64/**/*.exe', f'BaiZeWing_{version}_x64-setup.exe'),
               },
           }
+          for name in os.listdir('release-assets'):
+              assert name.isascii(), f'non-ASCII release asset name: {name}'
           json.dump(manifest, open('release-assets/latest.json', 'w'), indent=2)
           print(json.dumps(manifest, indent=2))
           EOF
