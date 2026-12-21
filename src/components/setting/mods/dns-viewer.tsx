@@ -166,17 +166,13 @@ const DEFAULT_DNS_CONFIG = {
     'www.msftconnecttest.com',
   ],
   'default-nameserver': [
-    'system',
     '223.6.6.6',
     '8.8.8.8',
     '2400:3200::1',
     '2001:4860:4860::8888',
   ],
-  nameserver: [
-    '8.8.8.8',
-    'https://doh.pub/dns-query',
-    'https://dns.alidns.com/dns-query',
-  ],
+  // Plain DNS only: no preset DoH (security software may flag it).
+  nameserver: ['223.6.6.6', '8.8.8.8'],
   fallback: [],
   'nameserver-policy': {},
   'proxy-server-nameserver': [],

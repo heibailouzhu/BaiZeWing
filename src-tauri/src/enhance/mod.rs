@@ -876,6 +876,95 @@ fn rewrite_legacy_dns_listen(mut config: Mapping) -> Mapping {
     config
 }
 
+/// Plain-IP resolvers for proxy-server domains. No DoH by default: an
+/// unsigned process doing encrypted DNS looks like monitoring evasion to
+/// security software, so node domains resolve over ordinary DNS.
+const PROXY_SERVER_NAMESERVERS: [&str; 2] = ["223.6.6.6", "8.8.8.8"];
+
+/// A resolver entry that can answer with a fake-ip: the system resolver
+/// (which may point at another client's fake-ip DNS), loopback (our own or
+/// another core's DNS listener), or a fake-ip-range address itself.
+fn resolver_can_answer_fake_ip(entry: &str) -> bool {
+    let entry = entry.trim().to_ascii_lowercase();
+    let host = entry
+        .split("://")
+        .last()
+        .unwrap_or(&entry)
+        .split(['/', '#'])
+        .next()
+        .unwrap_or_default();
+    let host = host.rsplit('@').next().unwrap_or(host);
+    let host = host
+        .strip_prefix('[')
+        .and_then(|rest| rest.split(']').next())
+        .unwrap_or_else(|| host.split(':').next().unwrap_or(host));
+    matches!(host, "system" | "localhost" | "127.0.0.1" | "::1" | "0.0.0.0")
+        || host.starts_with("198.18.")
+        || host.starts_with("198.19.")
+}
+
+fn resolver_entries(value: Option<&Value>) -> Vec<std::string::String> {
+    match value {
+        Some(Value::Sequence(items)) => items
+            .iter()
+            .filter_map(|item| item.as_str().map(str::to_string))
+            .collect(),
+        Some(Value::String(text)) if !text.trim().is_empty() => vec![text.to_string()],
+        _ => Vec::new(),
+    }
+}
+
+/// Guarantee proxy-server domains resolve to real IPs in the final config.
+///
+/// Without `proxy-server-nameserver`, mihomo resolves node domains through
+/// the main nameserver path, where a fake-ip answer (from the system
+/// resolver pointing at a fake-ip DNS, or a loopback DNS listener) makes
+/// every node dial a synthetic 198.18.x address and time out. Inject plain
+/// DNS when the field is missing/empty, drop entries that can answer
+/// fake-ip while respecting the subscription's own resolvers, and strip
+/// `system` from `default-nameserver` for the same reason. Persisted
+/// fake-ip leases are disabled so a stale cache cannot resurrect them.
+fn ensure_proxy_server_resolution(mut config: Mapping) -> Mapping {
+    let Some(dns) = config.get_mut("dns").and_then(Value::as_mapping_mut) else {
+        return config;
+    };
+    if dns.get("enable").and_then(Value::as_bool) == Some(false) {
+        return config;
+    }
+
+    let safe: Vec<std::string::String> = resolver_entries(dns.get("proxy-server-nameserver"))
+        .into_iter()
+        .filter(|entry| !resolver_can_answer_fake_ip(entry))
+        .collect();
+    let proxy_ns: Vec<Value> = if safe.is_empty() {
+        PROXY_SERVER_NAMESERVERS.iter().map(|ns| Value::from(*ns)).collect()
+    } else {
+        safe.into_iter().map(|ns| Value::String(ns.into())).collect()
+    };
+    dns.insert("proxy-server-nameserver".into(), Value::Sequence(proxy_ns));
+
+    if dns.contains_key("default-nameserver") {
+        let safe: Vec<std::string::String> = resolver_entries(dns.get("default-nameserver"))
+            .into_iter()
+            .filter(|entry| !resolver_can_answer_fake_ip(entry))
+            .collect();
+        let default_ns: Vec<Value> = if safe.is_empty() {
+            PROXY_SERVER_NAMESERVERS.iter().map(|ns| Value::from(*ns)).collect()
+        } else {
+            safe.into_iter().map(|ns| Value::String(ns.into())).collect()
+        };
+        dns.insert("default-nameserver".into(), Value::Sequence(default_ns));
+    }
+
+    let profile = config
+        .entry("profile".into())
+        .or_insert_with(|| Value::Mapping(Mapping::new()));
+    if let Value::Mapping(profile) = profile {
+        profile.insert("store-fake-ip".into(), Value::Bool(false));
+    }
+    config
+}
+
 /// Returns the merged config and the non-empty fields owned by the DNS page.
 async fn apply_dns_settings(config: Mapping, enable_dns_settings: bool) -> (Mapping, Mapping) {
     if enable_dns_settings && let Ok(app_dir) = dirs::app_home_dir() {
@@ -1081,6 +1170,7 @@ pub async fn enhance(
     notify_discarded_keys(authoritative.overridden(&authoritative, &authoritative.current(&config)));
     let config = authoritative.enforce(config);
     let config = rewrite_legacy_dns_listen(config);
+    let config = ensure_proxy_server_resolution(config);
     let config = ensure_lan_bind_address(config);
 
     let config = cleanup_proxy_groups(config);
@@ -1549,8 +1639,9 @@ mod authoritative_field_tests {
 #[cfg(test)]
 mod tests {
     use super::{
-        AuthoritativeFields, ChainItem, ChainType, Mapping, cleanup_proxy_groups, ensure_lan_bind_address,
-        process_global_items, process_profile_items, rewrite_legacy_dns_listen, use_keys,
+        AuthoritativeFields, Value, ChainItem, ChainType, Mapping, cleanup_proxy_groups, ensure_lan_bind_address,
+        ensure_proxy_server_resolution, process_global_items, process_profile_items,
+        rewrite_legacy_dns_listen, use_keys,
     };
     use std::collections::HashMap;
 
@@ -1573,6 +1664,60 @@ mod tests {
                 "{input}"
             );
         }
+    }
+
+#[test]
+    fn proxy_server_nameserver_is_injected_when_missing_or_empty() {
+        for yaml in ["dns: {enable: true}", "dns: {proxy-server-nameserver: []}"] {
+            let config = ensure_proxy_server_resolution(mapping(yaml));
+            assert_eq!(
+                config["dns"]["proxy-server-nameserver"],
+                mapping("x: [223.6.6.6, 8.8.8.8]")["x"],
+                "{yaml}"
+            );
+            assert_eq!(config["profile"]["store-fake-ip"], Value::Bool(false));
+        }
+    }
+
+    #[test]
+    fn subscription_proxy_server_nameserver_is_respected() {
+        let config = ensure_proxy_server_resolution(mapping(
+            "dns: {proxy-server-nameserver: [1.1.1.1, 'https://dns.example/dns-query']}",
+        ));
+        assert_eq!(
+            config["dns"]["proxy-server-nameserver"],
+            mapping("x: [1.1.1.1, 'https://dns.example/dns-query']")["x"]
+        );
+    }
+
+    #[test]
+    fn fake_ip_capable_resolvers_are_dropped_or_replaced() {
+        let mixed = ensure_proxy_server_resolution(mapping(
+            "dns: {proxy-server-nameserver: [system, 127.0.0.1, 9.9.9.9], \
+             default-nameserver: [system, 223.6.6.6]}",
+        ));
+        assert_eq!(mixed["dns"]["proxy-server-nameserver"], mapping("x: [9.9.9.9]")["x"]);
+        assert_eq!(mixed["dns"]["default-nameserver"], mapping("x: [223.6.6.6]")["x"]);
+
+        let only_unsafe = ensure_proxy_server_resolution(mapping(
+            "dns: {proxy-server-nameserver: [localhost], default-nameserver: [system]}",
+        ));
+        assert_eq!(
+            only_unsafe["dns"]["proxy-server-nameserver"],
+            mapping("x: [223.6.6.6, 8.8.8.8]")["x"]
+        );
+        assert_eq!(
+            only_unsafe["dns"]["default-nameserver"],
+            mapping("x: [223.6.6.6, 8.8.8.8]")["x"]
+        );
+    }
+
+    #[test]
+    fn disabled_or_absent_dns_is_left_alone() {
+        let disabled = ensure_proxy_server_resolution(mapping("dns: {enable: false}"));
+        assert!(disabled["dns"].get("proxy-server-nameserver").is_none());
+        let absent = ensure_proxy_server_resolution(mapping("mode: rule"));
+        assert!(absent.get("dns").is_none());
     }
 
     #[tokio::test]
