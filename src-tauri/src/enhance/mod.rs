@@ -881,9 +881,17 @@ fn rewrite_legacy_dns_listen(mut config: Mapping) -> Mapping {
 /// poisoning) without depending on bootstrap DNS to resolve the DoH
 /// endpoint itself. The user chose this knowing security software may
 /// flag encrypted DNS from an unsigned process.
-const PROXY_SERVER_NAMESERVERS: [&str; 2] = [
+const PROXY_SERVER_NAMESERVERS: [&str; 4] = [
     "https://223.5.5.5/dns-query",
     "https://1.12.12.12/dns-query",
+    // Plain domestic DNS alongside DoH: airport entry domains do GeoDNS
+    // scheduling by resolver source, and the DoH-only answer can be an
+    // entry IP unreachable from the user's ISP (observed 2026-12-21:
+    // DoH-resolved node IPs all timed out while Clash Verge, resolving
+    // via the subscription/system path, connected fine). Querying both
+    // lets mihomo dial every returned IP, including the reachable one.
+    "223.5.5.5",
+    "119.29.29.29",
 ];
 
 /// Bootstrap resolvers: plain-IP DNS, only for resolving DoH endpoint
@@ -1681,7 +1689,7 @@ mod tests {
             let config = ensure_proxy_server_resolution(mapping(yaml));
             assert_eq!(
                 config["dns"]["proxy-server-nameserver"],
-                mapping("x: ['https://223.5.5.5/dns-query', 'https://1.12.12.12/dns-query']")["x"],
+                mapping("x: ['https://223.5.5.5/dns-query', 'https://1.12.12.12/dns-query', 223.5.5.5, 119.29.29.29]")["x"],
                 "{yaml}"
             );
             assert_eq!(config["profile"]["store-fake-ip"], Value::Bool(false));
@@ -1713,7 +1721,7 @@ mod tests {
         ));
         assert_eq!(
             only_unsafe["dns"]["proxy-server-nameserver"],
-            mapping("x: ['https://223.5.5.5/dns-query', 'https://1.12.12.12/dns-query']")["x"]
+            mapping("x: ['https://223.5.5.5/dns-query', 'https://1.12.12.12/dns-query', 223.5.5.5, 119.29.29.29]")["x"]
         );
         assert_eq!(
             only_unsafe["dns"]["default-nameserver"],

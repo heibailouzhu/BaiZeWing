@@ -23,7 +23,6 @@ import { useTrafficData } from '@/hooks/use-traffic-data'
 import { useVerge } from '@/hooks/use-verge'
 import { useVisibility } from '@/hooks/use-visibility'
 import { useWindowDecorations } from '@/hooks/use-window'
-import { useClashConfigData } from '@/providers/app-data-context'
 import { useEventBus } from '@/services/bus'
 import { continueWithSidecar, restartCore } from '@/services/cmds'
 import { mutate } from '@/services/mutate'
@@ -43,34 +42,20 @@ import 'dayjs/locale/zh-cn'
 
 dayjs.extend(relativeTime)
 
-const MODE_LABEL: Record<string, string> = {
-  rule: 'layout.baize.modes.rule',
-  global: 'layout.baize.modes.global',
-  direct: 'layout.baize.modes.direct',
-}
-
 /** 原型顶栏：状态点 + 运行状态/模式 + 实时上下行速率 */
 const TopBar = () => {
   const { t } = useTranslation()
   const [starting, setStarting] = useState(false)
-  const { clashConfig } = useClashConfigData()
-  const { runningMode, systemProxyOn, tunOn } = useProxyControls()
+  const { runningMode } = useProxyControls()
   const pageVisible = useVisibility()
   const {
     response: { data: traffic },
   } = useTrafficData({ enabled: pageVisible })
 
   const running = runningMode !== 'NotRunning'
-  const active = running && (systemProxyOn || tunOn)
-  const modeLabel = t(
-    MODE_LABEL[clashConfig?.mode?.toLowerCase() ?? ''] ??
-      'layout.baize.modes.rule',
-  )
-  const statusText = !running
-    ? t('layout.baize.topbar.stopped')
-    : active
-      ? t('layout.baize.topbar.running', { mode: modeLabel })
-      : t('layout.baize.topbar.notTakingOver', { mode: modeLabel })
+  const statusText = running
+    ? t('layout.baize.topbar.running')
+    : t('layout.baize.topbar.stopped')
 
   // 自救入口：内核停着时一键拉起。服务不可用时先走 Sidecar 续行，
   // 服务正常时直接重启内核。
@@ -112,7 +97,7 @@ const TopBar = () => {
   return (
     <div className="bz-topbar" data-tauri-drag-region="true">
       <div
-        className={`bz-dot${active ? '' : running ? ' warn' : ' off'}`}
+        className={`bz-dot${running ? '' : ' off'}`}
       />
       <div className="bz-st">{statusText}</div>
       {!running && (

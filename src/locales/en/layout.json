@@ -63,9 +63,8 @@
     "core": "Core mihomo {{version}}",
     "forkFrom": "Forked from Clash Verge Rev",
     "topbar": {
-      "stopped": "Stopped",
-      "running": "Running · {{mode}}",
-      "notTakingOver": "Core running · not taking over traffic · {{mode}}",
+      "stopped": "Core stopped",
+      "running": "Core running normally",
       "startCore": "Start core",
       "startingCore": "Starting…",
       "startCoreFailed": "Failed to start core"

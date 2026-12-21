@@ -9,7 +9,7 @@ on:
       - 'v*'
 
 permissions:
-  contents: read
+  contents: write
 
 env:
   CARGO_INCREMENTAL: 0
@@ -28,16 +28,19 @@ jobs:
             label: Windows x64
             artifact: BaizeWing-Windows-x64
             bundle-path: target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe
+            updater-path: target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe*
           - os: macos-latest
             target: aarch64-apple-darwin
             label: macOS Apple Silicon
             artifact: BaizeWing-macOS-arm64
             bundle-path: target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
+            updater-path: target/aarch64-apple-darwin/release/bundle/macos/*.app.tar.gz*
           - os: macos-latest
             target: x86_64-apple-darwin
             label: macOS Intel
             artifact: BaizeWing-macOS-x64
             bundle-path: target/x86_64-apple-darwin/release/bundle/dmg/*.dmg
+            updater-path: target/x86_64-apple-darwin/release/bundle/macos/*.app.tar.gz*
 
     runs-on: ${{ matrix.os }}
     steps:
@@ -78,16 +81,67 @@ jobs:
         uses: tauri-apps/tauri-action@v0
         env:
           NODE_OPTIONS: '--max_old_space_size=4096'
-          # 未签名构建：Mac ad-hoc 签名，关闭 updater 产物（无签名密钥）
+          # Mac ad-hoc 签名；updater 产物用 TAURI_SIGNING_PRIVATE_KEY 签名
           APPLE_SIGNING_IDENTITY: '-'
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
         with:
           tauriScript: pnpm
-          args: --target ${{ matrix.target }} --config '{"bundle":{"createUpdaterArtifacts":false}}'
+          args: --target ${{ matrix.target }}
 
       - name: Upload bundle
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact }}
-          path: ${{ matrix.bundle-path }}
+          path: |
+            ${{ matrix.bundle-path }}
+            ${{ matrix.updater-path }}
           if-no-files-found: error
           retention-days: 30
+
+  release:
+    name: Publish release with updater manifest
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Generate latest.json and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          VERSION="${TAG#v}"
+          mkdir -p release-assets
+          find artifacts -type f \( -name '*.dmg' -o -name '*.exe' \) -exec cp {} release-assets/ \;
+          cp artifacts/BaizeWing-macOS-arm64/**/macos/*.app.tar.gz release-assets/BaiZeWing-macOS-arm64.app.tar.gz 2>/dev/null || cp $(find artifacts/BaizeWing-macOS-arm64 -name '*.app.tar.gz' | head -1) release-assets/BaiZeWing-macOS-arm64.app.tar.gz
+          cp $(find artifacts/BaizeWing-macOS-x64 -name '*.app.tar.gz' | head -1) release-assets/BaiZeWing-macOS-x64.app.tar.gz
+          python3 - <<'EOF'
+          import glob, json, os
+          tag = os.environ['TAG']; version = tag.lstrip('v')
+          base = f"https://github.com/heibailouzhu/BaiZeWing/releases/download/{tag}"
+          def entry(pattern, asset_name=None):
+              files = [f for f in glob.glob(pattern, recursive=True) if not f.endswith('.sig')]
+              assert len(files) == 1, (pattern, files)
+              sig = open(files[0] + '.sig').read().strip()
+              return {"signature": sig, "url": f"{base}/{asset_name or os.path.basename(files[0])}"}
+          manifest = {
+              "version": version,
+              "notes": f"BaiZeWing {tag}",
+              "pub_date": __import__('datetime').datetime.now(__import__('datetime').timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
+              "platforms": {
+                  "darwin-aarch64": entry('artifacts/BaizeWing-macOS-arm64/**/*.app.tar.gz', 'BaiZeWing-macOS-arm64.app.tar.gz'),
+                  "darwin-x86_64": entry('artifacts/BaizeWing-macOS-x64/**/*.app.tar.gz', 'BaiZeWing-macOS-x64.app.tar.gz'),
+                  "windows-x86_64": entry('artifacts/BaizeWing-Windows-x64/**/*.exe'),
+              },
+          }
+          json.dump(manifest, open('release-assets/latest.json', 'w'), indent=2)
+          print(json.dumps(manifest, indent=2))
+          EOF
+          ls -la release-assets
+          gh release create "$TAG" release-assets/* --repo "$GITHUB_REPOSITORY" --title "BaiZeWing $TAG" --notes "BaiZeWing $TAG" || gh release upload "$TAG" release-assets/* --repo "$GITHUB_REPOSITORY" --clobber
