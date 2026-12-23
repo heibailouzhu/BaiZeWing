@@ -918,6 +918,70 @@ fn resolver_can_answer_fake_ip(entry: &str) -> bool {
         || host.starts_with("198.19.")
 }
 
+/// Subscription templates commonly resolve node domains through the core's
+/// own DNS listener (`proxy-server-nameserver: [udp://127.0.0.1:7874]` with
+/// `dns.listen: 0.0.0.0:7874`): the core answers from its main nameserver
+/// pool with the entry IPs the airport's GeoDNS scheduling intends for this
+/// line. We rewrite the legacy listen port to our own (7875) so both apps'
+/// cores can bind at once, so a loopback entry pointing at the legacy port
+/// must follow the rewrite — left behind, it asks the other app's core
+/// (fake-ip answers) or nothing at all, and replacing it with public DoH
+/// returns entry IPs that can be unreachable from the user's ISP (observed
+/// 2026-12-23: every node dial i/o timeout while the same subscription
+/// worked in the upstream client). Remap legacy/absent ports to the actual
+/// listen port and keep the entry; an explicit non-legacy port is a
+/// deliberate local resolver and stays untouched.
+fn remap_self_referential_resolver(entry: &str, listen_port: u16) -> Option<std::string::String> {
+    let trimmed = entry.trim();
+    let (scheme, rest) = match trimmed.split_once("://") {
+        Some((scheme, rest)) => (Some(scheme), rest),
+        None => (None, trimmed),
+    };
+    if scheme.is_some_and(|s| !matches!(s.to_ascii_lowercase().as_str(), "udp" | "tcp")) {
+        return None;
+    }
+    let authority_end = rest.find(['/', '#']).unwrap_or(rest.len());
+    let (authority, suffix) = rest.split_at(authority_end);
+    let authority = authority.rsplit('@').next().unwrap_or(authority);
+    let (host, port) = if let Some(rest) = authority.strip_prefix('[') {
+        let (host, tail) = rest.split_once(']')?;
+        (host, tail.strip_prefix(':'))
+    } else {
+        match authority.rsplit_once(':') {
+            Some((host, port)) if port.parse::<u16>().is_ok() => (host, Some(port)),
+            _ => (authority, None),
+        }
+    };
+    if !matches!(host.to_ascii_lowercase().as_str(), "127.0.0.1" | "localhost" | "::1") {
+        return None;
+    }
+    let port = match port {
+        None => listen_port,
+        Some(port) => match port.parse::<u16>() {
+            Ok(7874) | Ok(53) => listen_port,
+            Ok(port) => port,
+            Err(_) => return None,
+        },
+    };
+    let host = if host.contains(':') {
+        format!("[{host}]")
+    } else {
+        host.to_string()
+    };
+    Some(match scheme {
+        Some(scheme) => format!("{scheme}://{host}:{port}{suffix}"),
+        None => format!("{host}:{port}{suffix}"),
+    })
+}
+
+fn dns_listen_port(dns: &Mapping) -> u16 {
+    dns.get("listen")
+        .and_then(Value::as_str)
+        .and_then(|listen| listen.rsplit_once(':'))
+        .and_then(|(_, port)| port.trim().parse::<u16>().ok())
+        .unwrap_or(constants::network::ports::DEFAULT_DNS)
+}
+
 fn resolver_entries(value: Option<&Value>) -> Vec<std::string::String> {
     match value {
         Some(Value::Sequence(items)) => items
@@ -933,12 +997,14 @@ fn resolver_entries(value: Option<&Value>) -> Vec<std::string::String> {
 ///
 /// Without `proxy-server-nameserver`, mihomo resolves node domains through
 /// the main nameserver path, where a fake-ip answer (from the system
-/// resolver pointing at a fake-ip DNS, or a loopback DNS listener) makes
-/// every node dial a synthetic 198.18.x address and time out. Inject
-/// domestic DoH when the field is missing/empty, drop entries that can answer
-/// fake-ip while respecting the subscription's own resolvers, and strip
-/// `system` from `default-nameserver` for the same reason. Persisted
-/// fake-ip leases are disabled so a stale cache cannot resurrect them.
+/// resolver pointing at a fake-ip DNS) makes every node dial a synthetic
+/// 198.18.x address and time out. Respect the subscription's own resolvers:
+/// loopback self-references follow our listen-port rewrite (see
+/// `remap_self_referential_resolver`), other entries pass through, and only
+/// genuinely unsafe entries (`system`, fake-ip-range addresses) are dropped.
+/// Inject domestic DoH only when nothing usable remains, strip `system`
+/// from `default-nameserver`, and disable persisted fake-ip leases so a
+/// stale cache cannot resurrect them.
 fn ensure_proxy_server_resolution(mut config: Mapping) -> Mapping {
     let Some(dns) = config.get_mut("dns").and_then(Value::as_mapping_mut) else {
         return config;
@@ -947,9 +1013,18 @@ fn ensure_proxy_server_resolution(mut config: Mapping) -> Mapping {
         return config;
     }
 
+    let listen_port = dns_listen_port(dns);
     let safe: Vec<std::string::String> = resolver_entries(dns.get("proxy-server-nameserver"))
         .into_iter()
-        .filter(|entry| !resolver_can_answer_fake_ip(entry))
+        .filter_map(|entry| {
+            if let Some(remapped) = remap_self_referential_resolver(&entry, listen_port) {
+                Some(remapped)
+            } else if resolver_can_answer_fake_ip(&entry) {
+                None
+            } else {
+                Some(entry)
+            }
+        })
         .collect();
     let proxy_ns: Vec<Value> = if safe.is_empty() {
         PROXY_SERVER_NAMESERVERS.iter().map(|ns| Value::from(*ns)).collect()
@@ -1723,16 +1798,53 @@ mod tests {
     }
 
     #[test]
+    fn self_referential_resolver_follows_listen_port_rewrite() {
+        // The confirmed 2026-12-23 root cause: the subscription resolves
+        // node domains through the core's own DNS listener on the legacy
+        // port; our listen rewrite to 7875 must move the self-reference
+        // too, not drop it for public DoH.
+        for (yaml, expected) in [
+            (
+                "dns: {listen: '0.0.0.0:7875', proxy-server-nameserver: ['udp://127.0.0.1:7874']}",
+                "x: ['udp://127.0.0.1:7875']",
+            ),
+            (
+                "dns: {listen: '0.0.0.0:7875', proxy-server-nameserver: ['tcp://localhost:7874']}",
+                "x: ['tcp://localhost:7875']",
+            ),
+            (
+                "dns: {listen: '[::]:7875', proxy-server-nameserver: ['udp://[::1]:53']}",
+                "x: ['udp://[::1]:7875']",
+            ),
+            (
+                "dns: {listen: '0.0.0.0:7875', proxy-server-nameserver: [127.0.0.1]}",
+                "x: ['127.0.0.1:7875']",
+            ),
+            (
+                "dns: {listen: '127.0.0.1:1053', proxy-server-nameserver: ['udp://127.0.0.1:7874']}",
+                "x: ['udp://127.0.0.1:1053']",
+            ),
+            (
+                "dns: {listen: '0.0.0.0:7875', proxy-server-nameserver: ['udp://127.0.0.1:5353']}",
+                "x: ['udp://127.0.0.1:5353']",
+            ),
+        ] {
+            let config = ensure_proxy_server_resolution(mapping(yaml));
+            assert_eq!(config["dns"]["proxy-server-nameserver"], mapping(expected)["x"], "{yaml}");
+        }
+    }
+
+    #[test]
     fn fake_ip_capable_resolvers_are_dropped_or_replaced() {
         let mixed = ensure_proxy_server_resolution(mapping(
-            "dns: {proxy-server-nameserver: [system, 127.0.0.1, 9.9.9.9], \
+            "dns: {proxy-server-nameserver: [system, '198.18.0.1', 9.9.9.9], \
              default-nameserver: [system, 223.6.6.6]}",
         ));
         assert_eq!(mixed["dns"]["proxy-server-nameserver"], mapping("x: [9.9.9.9]")["x"]);
         assert_eq!(mixed["dns"]["default-nameserver"], mapping("x: [223.6.6.6]")["x"]);
 
         let only_unsafe = ensure_proxy_server_resolution(mapping(
-            "dns: {proxy-server-nameserver: [localhost], default-nameserver: [system]}",
+            "dns: {proxy-server-nameserver: [system], default-nameserver: [system]}",
         ));
         assert_eq!(
             only_unsafe["dns"]["proxy-server-nameserver"],
