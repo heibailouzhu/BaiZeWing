@@ -876,48 +876,6 @@ fn rewrite_legacy_dns_listen(mut config: Mapping) -> Mapping {
     config
 }
 
-/// Industry-standard resolvers for proxy-server domains: domestic DoH in
-/// IP form, so node hostnames resolve encrypted (no plaintext leak, no
-/// poisoning) without depending on bootstrap DNS to resolve the DoH
-/// endpoint itself. The user chose this knowing security software may
-/// flag encrypted DNS from an unsigned process.
-const PROXY_SERVER_NAMESERVERS: [&str; 2] = [
-    "https://223.5.5.5/dns-query",
-    "https://1.12.12.12/dns-query",
-    // DoH only, no plain DNS alongside: mihomo races the resolvers in this
-    // list and keeps the fastest single answer (verified against mihomo
-    // v1.19.35 source, 2026-12-21), so plain entries never merge extra
-    // entry IPs into the dial set — they only leak the node hostname in
-    // plaintext whenever plain UDP wins the race. GeoDNS-scheduled entry
-    // domains are handled by tcp-concurrent below, not by more resolvers.
-];
-
-/// Bootstrap resolvers: plain-IP DNS, only for resolving DoH endpoint
-/// hostnames. Never used for node or browsing domains.
-const BOOTSTRAP_NAMESERVERS: [&str; 2] = ["223.5.5.5", "119.29.29.29"];
-
-/// A resolver entry that can answer with a fake-ip: the system resolver
-/// (which may point at another client's fake-ip DNS), loopback (our own or
-/// another core's DNS listener), or a fake-ip-range address itself.
-fn resolver_can_answer_fake_ip(entry: &str) -> bool {
-    let entry = entry.trim().to_ascii_lowercase();
-    let host = entry
-        .split("://")
-        .last()
-        .unwrap_or(&entry)
-        .split(['/', '#'])
-        .next()
-        .unwrap_or_default();
-    let host = host.rsplit('@').next().unwrap_or(host);
-    let host = host
-        .strip_prefix('[')
-        .and_then(|rest| rest.split(']').next())
-        .unwrap_or_else(|| host.split(':').next().unwrap_or(host));
-    matches!(host, "system" | "localhost" | "127.0.0.1" | "::1" | "0.0.0.0")
-        || host.starts_with("198.18.")
-        || host.starts_with("198.19.")
-}
-
 /// Subscription templates commonly resolve node domains through the core's
 /// own DNS listener (`proxy-server-nameserver: [udp://127.0.0.1:7874]` with
 /// `dns.listen: 0.0.0.0:7874`): the core answers from its main nameserver
@@ -993,81 +951,31 @@ fn resolver_entries(value: Option<&Value>) -> Vec<std::string::String> {
     }
 }
 
-/// Guarantee proxy-server domains resolve to real IPs in the final config.
-///
-/// Without `proxy-server-nameserver`, mihomo resolves node domains through
-/// the main nameserver path, where a fake-ip answer (from the system
-/// resolver pointing at a fake-ip DNS) makes every node dial a synthetic
-/// 198.18.x address and time out. Respect the subscription's own resolvers:
-/// loopback self-references follow our listen-port rewrite (see
-/// `remap_self_referential_resolver`), other entries pass through, and only
-/// genuinely unsafe entries (`system`, fake-ip-range addresses) are dropped.
-/// Inject domestic DoH only when nothing usable remains, strip `system`
-/// from `default-nameserver`, and disable persisted fake-ip leases so a
-/// stale cache cannot resurrect them.
-fn ensure_proxy_server_resolution(mut config: Mapping) -> Mapping {
+/// Follow the subscription's DNS as-is (upstream posture: one template,
+/// off by default). The only rewrite is the loopback self-reference in
+/// `proxy-server-nameserver`, which must follow our listen-port rewrite —
+/// that is port-collision avoidance, not resolver injection. Missing or
+/// empty fields stay missing or empty; nothing is injected or dropped.
+fn remap_proxy_server_self_reference(mut config: Mapping) -> Mapping {
     let Some(dns) = config.get_mut("dns").and_then(Value::as_mapping_mut) else {
         return config;
     };
     if dns.get("enable").and_then(Value::as_bool) == Some(false) {
         return config;
     }
-
+    let entries = resolver_entries(dns.get("proxy-server-nameserver"));
+    if entries.is_empty() {
+        return config;
+    }
     let listen_port = dns_listen_port(dns);
-    let safe: Vec<std::string::String> = resolver_entries(dns.get("proxy-server-nameserver"))
+    let remapped: Vec<Value> = entries
         .into_iter()
-        .filter_map(|entry| {
-            if let Some(remapped) = remap_self_referential_resolver(&entry, listen_port) {
-                Some(remapped)
-            } else if resolver_can_answer_fake_ip(&entry) {
-                None
-            } else {
-                Some(entry)
-            }
+        .map(|entry| {
+            let entry = remap_self_referential_resolver(&entry, listen_port).unwrap_or(entry);
+            Value::String(entry.into())
         })
         .collect();
-    let proxy_ns: Vec<Value> = if safe.is_empty() {
-        PROXY_SERVER_NAMESERVERS.iter().map(|ns| Value::from(*ns)).collect()
-    } else {
-        safe.into_iter().map(|ns| Value::String(ns.into())).collect()
-    };
-    dns.insert("proxy-server-nameserver".into(), Value::Sequence(proxy_ns));
-
-    {
-        let safe: Vec<std::string::String> = resolver_entries(dns.get("default-nameserver"))
-            .into_iter()
-            .filter(|entry| !resolver_can_answer_fake_ip(entry))
-            .collect();
-        let default_ns: Vec<Value> = if safe.is_empty() {
-            BOOTSTRAP_NAMESERVERS.iter().map(|ns| Value::from(*ns)).collect()
-        } else {
-            safe.into_iter().map(|ns| Value::String(ns.into())).collect()
-        };
-        dns.insert("default-nameserver".into(), Value::Sequence(default_ns));
-    }
-
-    let profile = config
-        .entry("profile".into())
-        .or_insert_with(|| Value::Mapping(Mapping::new()));
-    if let Value::Mapping(profile) = profile {
-        profile.insert("store-fake-ip".into(), Value::Bool(false));
-    }
-    config
-}
-
-/// Default `tcp-concurrent: true` when the subscription does not set it.
-///
-/// Airport entry domains commonly return several A records, and the first
-/// one can be a dead or ISP-filtered entry while a sibling answers
-/// (observed 2026-12-21: every dial to the resolved node IPs timed out).
-/// Without tcp-concurrent mihomo dials the resolved addresses in order and
-/// the delay test gives up on the first timeout; with it, all resolved IPs
-/// are dialed concurrently and the first completed handshake wins. An
-/// explicit subscription value (including `false`) is respected.
-fn ensure_tcp_concurrent(mut config: Mapping) -> Mapping {
-    config
-        .entry("tcp-concurrent".into())
-        .or_insert_with(|| Value::Bool(true));
+    dns.insert("proxy-server-nameserver".into(), Value::Sequence(remapped));
     config
 }
 
@@ -1276,8 +1184,7 @@ pub async fn enhance(
     notify_discarded_keys(authoritative.overridden(&authoritative, &authoritative.current(&config)));
     let config = authoritative.enforce(config);
     let config = rewrite_legacy_dns_listen(config);
-    let config = ensure_proxy_server_resolution(config);
-    let config = ensure_tcp_concurrent(config);
+    let config = remap_proxy_server_self_reference(config);
     let config = ensure_lan_bind_address(config);
 
     let config = cleanup_proxy_groups(config);
@@ -1746,8 +1653,8 @@ mod authoritative_field_tests {
 #[cfg(test)]
 mod tests {
     use super::{
-        AuthoritativeFields, Value, ChainItem, ChainType, Mapping, cleanup_proxy_groups, ensure_lan_bind_address,
-        ensure_proxy_server_resolution, ensure_tcp_concurrent, process_global_items, process_profile_items,
+        AuthoritativeFields, ChainItem, ChainType, Mapping, cleanup_proxy_groups, ensure_lan_bind_address,
+        remap_proxy_server_self_reference, process_global_items, process_profile_items,
         rewrite_legacy_dns_listen, use_keys,
     };
     use std::collections::HashMap;
@@ -1774,21 +1681,20 @@ mod tests {
     }
 
 #[test]
-    fn proxy_server_nameserver_is_injected_when_missing_or_empty() {
-        for yaml in ["dns: {enable: true}", "dns: {proxy-server-nameserver: []}"] {
-            let config = ensure_proxy_server_resolution(mapping(yaml));
-            assert_eq!(
-                config["dns"]["proxy-server-nameserver"],
-                mapping("x: ['https://223.5.5.5/dns-query', 'https://1.12.12.12/dns-query']")["x"],
-                "{yaml}"
-            );
-            assert_eq!(config["profile"]["store-fake-ip"], Value::Bool(false));
-        }
+    fn missing_or_empty_proxy_server_nameserver_is_left_alone() {
+        // Upstream posture: follow the subscription, inject nothing.
+        let missing = remap_proxy_server_self_reference(mapping("dns: {enable: true}"));
+        assert!(missing["dns"].get("proxy-server-nameserver").is_none());
+        assert!(missing.get("profile").is_none());
+        let empty = remap_proxy_server_self_reference(mapping(
+            "dns: {proxy-server-nameserver: []}",
+        ));
+        assert_eq!(empty["dns"]["proxy-server-nameserver"], mapping("x: []")["x"]);
     }
 
     #[test]
     fn subscription_proxy_server_nameserver_is_respected() {
-        let config = ensure_proxy_server_resolution(mapping(
+        let config = remap_proxy_server_self_reference(mapping(
             "dns: {proxy-server-nameserver: [1.1.1.1, 'https://dns.example/dns-query']}",
         ));
         assert_eq!(
@@ -1829,46 +1735,34 @@ mod tests {
                 "x: ['udp://127.0.0.1:5353']",
             ),
         ] {
-            let config = ensure_proxy_server_resolution(mapping(yaml));
+            let config = remap_proxy_server_self_reference(mapping(yaml));
             assert_eq!(config["dns"]["proxy-server-nameserver"], mapping(expected)["x"], "{yaml}");
         }
     }
 
     #[test]
-    fn fake_ip_capable_resolvers_are_dropped_or_replaced() {
-        let mixed = ensure_proxy_server_resolution(mapping(
+    fn subscription_resolvers_pass_through_untouched() {
+        // No dropping, no injection: whatever the subscription sets is
+        // what the core gets, exactly like the upstream client.
+        let config = remap_proxy_server_self_reference(mapping(
             "dns: {proxy-server-nameserver: [system, '198.18.0.1', 9.9.9.9], \
              default-nameserver: [system, 223.6.6.6]}",
         ));
-        assert_eq!(mixed["dns"]["proxy-server-nameserver"], mapping("x: [9.9.9.9]")["x"]);
-        assert_eq!(mixed["dns"]["default-nameserver"], mapping("x: [223.6.6.6]")["x"]);
-
-        let only_unsafe = ensure_proxy_server_resolution(mapping(
-            "dns: {proxy-server-nameserver: [system], default-nameserver: [system]}",
-        ));
         assert_eq!(
-            only_unsafe["dns"]["proxy-server-nameserver"],
-            mapping("x: ['https://223.5.5.5/dns-query', 'https://1.12.12.12/dns-query']")["x"]
+            config["dns"]["proxy-server-nameserver"],
+            mapping("x: [system, '198.18.0.1', 9.9.9.9]")["x"]
         );
         assert_eq!(
-            only_unsafe["dns"]["default-nameserver"],
-            mapping("x: [223.5.5.5, 119.29.29.29]")["x"]
+            config["dns"]["default-nameserver"],
+            mapping("x: [system, 223.6.6.6]")["x"]
         );
-    }
-
-    #[test]
-    fn tcp_concurrent_defaults_on_and_respects_subscription() {
-        let defaulted = ensure_tcp_concurrent(mapping("mode: rule"));
-        assert_eq!(defaulted["tcp-concurrent"], Value::Bool(true));
-        let explicit = ensure_tcp_concurrent(mapping("tcp-concurrent: false"));
-        assert_eq!(explicit["tcp-concurrent"], Value::Bool(false));
     }
 
     #[test]
     fn disabled_or_absent_dns_is_left_alone() {
-        let disabled = ensure_proxy_server_resolution(mapping("dns: {enable: false}"));
+        let disabled = remap_proxy_server_self_reference(mapping("dns: {enable: false}"));
         assert!(disabled["dns"].get("proxy-server-nameserver").is_none());
-        let absent = ensure_proxy_server_resolution(mapping("mode: rule"));
+        let absent = remap_proxy_server_self_reference(mapping("mode: rule"));
         assert!(absent.get("dns").is_none());
     }
 
