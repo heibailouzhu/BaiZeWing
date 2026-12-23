@@ -60,8 +60,7 @@
   },
   "baize": {
     "brand": "白泽之翼",
-    "core": "内核 mihomo {{version}}",
-    "forkFrom": "上游 fork 自 Clash Verge Rev",
+    "update": "更新",
     "topbar": {
       "stopped": "内核已停止",
       "running": "内核运行正常",

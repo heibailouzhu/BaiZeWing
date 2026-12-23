@@ -197,21 +197,19 @@ export interface TranslationResources {
       baize: {
         autoSidecar: string
         brand: string
-        core: string
-        forkFrom: string
         modes: {
           direct: string
           global: string
           rule: string
         }
         topbar: {
-          notTakingOver: string
           running: string
           startCore: string
           startCoreFailed: string
           startingCore: string
           stopped: string
         }
+        update: string
         upstreamRunning: string
       }
       components: {

@@ -881,17 +881,15 @@ fn rewrite_legacy_dns_listen(mut config: Mapping) -> Mapping {
 /// poisoning) without depending on bootstrap DNS to resolve the DoH
 /// endpoint itself. The user chose this knowing security software may
 /// flag encrypted DNS from an unsigned process.
-const PROXY_SERVER_NAMESERVERS: [&str; 4] = [
+const PROXY_SERVER_NAMESERVERS: [&str; 2] = [
     "https://223.5.5.5/dns-query",
     "https://1.12.12.12/dns-query",
-    // Plain domestic DNS alongside DoH: airport entry domains do GeoDNS
-    // scheduling by resolver source, and the DoH-only answer can be an
-    // entry IP unreachable from the user's ISP (observed 2026-12-21:
-    // DoH-resolved node IPs all timed out while Clash Verge, resolving
-    // via the subscription/system path, connected fine). Querying both
-    // lets mihomo dial every returned IP, including the reachable one.
-    "223.5.5.5",
-    "119.29.29.29",
+    // DoH only, no plain DNS alongside: mihomo races the resolvers in this
+    // list and keeps the fastest single answer (verified against mihomo
+    // v1.19.35 source, 2026-12-21), so plain entries never merge extra
+    // entry IPs into the dial set — they only leak the node hostname in
+    // plaintext whenever plain UDP wins the race. GeoDNS-scheduled entry
+    // domains are handled by tcp-concurrent below, not by more resolvers.
 ];
 
 /// Bootstrap resolvers: plain-IP DNS, only for resolving DoH endpoint
@@ -979,6 +977,22 @@ fn ensure_proxy_server_resolution(mut config: Mapping) -> Mapping {
     if let Value::Mapping(profile) = profile {
         profile.insert("store-fake-ip".into(), Value::Bool(false));
     }
+    config
+}
+
+/// Default `tcp-concurrent: true` when the subscription does not set it.
+///
+/// Airport entry domains commonly return several A records, and the first
+/// one can be a dead or ISP-filtered entry while a sibling answers
+/// (observed 2026-12-21: every dial to the resolved node IPs timed out).
+/// Without tcp-concurrent mihomo dials the resolved addresses in order and
+/// the delay test gives up on the first timeout; with it, all resolved IPs
+/// are dialed concurrently and the first completed handshake wins. An
+/// explicit subscription value (including `false`) is respected.
+fn ensure_tcp_concurrent(mut config: Mapping) -> Mapping {
+    config
+        .entry("tcp-concurrent".into())
+        .or_insert_with(|| Value::Bool(true));
     config
 }
 
@@ -1188,6 +1202,7 @@ pub async fn enhance(
     let config = authoritative.enforce(config);
     let config = rewrite_legacy_dns_listen(config);
     let config = ensure_proxy_server_resolution(config);
+    let config = ensure_tcp_concurrent(config);
     let config = ensure_lan_bind_address(config);
 
     let config = cleanup_proxy_groups(config);
@@ -1657,7 +1672,7 @@ mod authoritative_field_tests {
 mod tests {
     use super::{
         AuthoritativeFields, Value, ChainItem, ChainType, Mapping, cleanup_proxy_groups, ensure_lan_bind_address,
-        ensure_proxy_server_resolution, process_global_items, process_profile_items,
+        ensure_proxy_server_resolution, ensure_tcp_concurrent, process_global_items, process_profile_items,
         rewrite_legacy_dns_listen, use_keys,
     };
     use std::collections::HashMap;
@@ -1689,7 +1704,7 @@ mod tests {
             let config = ensure_proxy_server_resolution(mapping(yaml));
             assert_eq!(
                 config["dns"]["proxy-server-nameserver"],
-                mapping("x: ['https://223.5.5.5/dns-query', 'https://1.12.12.12/dns-query', 223.5.5.5, 119.29.29.29]")["x"],
+                mapping("x: ['https://223.5.5.5/dns-query', 'https://1.12.12.12/dns-query']")["x"],
                 "{yaml}"
             );
             assert_eq!(config["profile"]["store-fake-ip"], Value::Bool(false));
@@ -1721,12 +1736,20 @@ mod tests {
         ));
         assert_eq!(
             only_unsafe["dns"]["proxy-server-nameserver"],
-            mapping("x: ['https://223.5.5.5/dns-query', 'https://1.12.12.12/dns-query', 223.5.5.5, 119.29.29.29]")["x"]
+            mapping("x: ['https://223.5.5.5/dns-query', 'https://1.12.12.12/dns-query']")["x"]
         );
         assert_eq!(
             only_unsafe["dns"]["default-nameserver"],
             mapping("x: [223.5.5.5, 119.29.29.29]")["x"]
         );
+    }
+
+    #[test]
+    fn tcp_concurrent_defaults_on_and_respects_subscription() {
+        let defaulted = ensure_tcp_concurrent(mapping("mode: rule"));
+        assert_eq!(defaulted["tcp-concurrent"], Value::Bool(true));
+        let explicit = ensure_tcp_concurrent(mapping("tcp-concurrent: false"));
+        assert_eq!(explicit["tcp-concurrent"], Value::Bool(false));
     }
 
     #[test]

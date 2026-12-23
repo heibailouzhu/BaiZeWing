@@ -60,8 +60,7 @@
   },
   "baize": {
     "brand": "BaiZeWing",
-    "core": "Core mihomo {{version}}",
-    "forkFrom": "Forked from Clash Verge Rev",
+    "update": "Update",
     "topbar": {
       "stopped": "Core stopped",
       "running": "Core running normally",
