@@ -190,12 +190,13 @@ async fn perform_profile_update(
     };
 
     let last_err = mask_err(&last_err.to_string());
-    if is_mannual_trigger {
-        handle::Handle::notice(
-            NoticeStatus::UpdateFailedEvenWithClash,
-            format!("{profile_name} - {last_err}"),
-        );
-    }
+    // Scheduled (auto) updates notify too; otherwise a dead subscription
+    // would fail silently every interval.
+    let _ = is_mannual_trigger;
+    handle::Handle::notice(
+        NoticeStatus::UpdateFailedEvenWithClash,
+        format!("{profile_name} - {last_err}"),
+    );
     bail!(last_err)
 }
 

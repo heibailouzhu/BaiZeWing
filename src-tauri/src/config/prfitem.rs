@@ -349,14 +349,16 @@ impl PrfItem {
                 Some(crate::utils::help::get_last_part_and_decode(url.as_str()).unwrap_or_else(|| "Remote File".into()))
             }
         };
+        // Panel header wins; otherwise default to 24h so a fresh import
+        // auto-updates even when the panel sends no interval.
         let update_interval = match update_interval {
-            Some(val) => Some(val),
-            None => match header.get("profile-update-interval") {
+            Some(val) if val > 0 => Some(val),
+            _ => match header.get("profile-update-interval") {
                 Some(value) => match value.to_str().unwrap_or("").parse::<u64>() {
-                    Ok(val) => Some(val * 60), // hour -> min
-                    Err(_) => None,
+                    Ok(val) if val > 0 => Some(val * 60), // hour -> min
+                    _ => Some(crate::constants::profile::DEFAULT_UPDATE_INTERVAL),
                 },
-                None => None,
+                None => Some(crate::constants::profile::DEFAULT_UPDATE_INTERVAL),
             },
         };
 
@@ -417,6 +419,13 @@ impl PrfItem {
             selected: None,
             extra,
             option: Some(PrfOption {
+                // Keep the fetch settings the user configured; dropping them
+                // here would silently reset UA/proxy/timeout on every update.
+                user_agent,
+                with_proxy: option.and_then(|o| o.with_proxy),
+                self_proxy: option.and_then(|o| o.self_proxy),
+                timeout_seconds: option.and_then(|o| o.timeout_seconds),
+                danger_accept_invalid_certs: option.and_then(|o| o.danger_accept_invalid_certs),
                 update_interval,
                 merge,
                 script,
@@ -424,7 +433,6 @@ impl PrfItem {
                 proxies,
                 groups,
                 allow_auto_update,
-                ..PrfOption::default()
             }),
             home,
             updated: Some(chrono::Local::now().timestamp() as usize),

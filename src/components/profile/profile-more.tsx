@@ -32,9 +32,24 @@ const EMPTY_LOG_INFO: [string, string][] = []
 
 // Default global extend script content (mirrors `ITEM_SCRIPT` in
 // src-tauri/src/utils/tmpl.rs).
-const DEFAULT_SCRIPT = `// Define main function (script entry)
-
+const DEFAULT_SCRIPT = `// Baize default rules: direct mainland China and private network traffic.
+// This script runs for every subscription via the default Script slot.
+// Prepend-only and DIRECT-only: never references proxy group names,
+// so it stays valid regardless of the subscription's own groups.
+// Users may edit this script or select another one per profile.
 function main(config, profileName) {
+  var directRules = [
+    "IP-CIDR,192.168.0.0/16,DIRECT,no-resolve",
+    "IP-CIDR,10.0.0.0/8,DIRECT,no-resolve",
+    "IP-CIDR,172.16.0.0/12,DIRECT,no-resolve",
+    "IP-CIDR,127.0.0.0/8,DIRECT,no-resolve",
+    "IP-CIDR,100.64.0.0/10,DIRECT,no-resolve",
+    "GEOIP,CN,DIRECT,no-resolve",
+    "GEOSITE,CN,DIRECT"
+  ];
+  var rules = config["rules"];
+  if (!Array.isArray(rules)) rules = [];
+  config["rules"] = directRules.concat(rules);
   return config;
 }
 `

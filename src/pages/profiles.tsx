@@ -4,11 +4,13 @@ import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { closeAllConnections } from 'tauri-plugin-mihomo-api'
 
+import { BzSwitch } from '@/components/baize/ui'
 import { useProfiles } from '@/hooks/use-profiles'
 import {
   deleteProfile,
   enhanceProfiles,
   importProfile,
+  patchProfile,
   updateProfile,
 } from '@/services/cmds'
 import { mutate } from '@/services/mutate'
@@ -33,6 +35,7 @@ const fmtBytes = (n?: number) => {
 }
 
 type Item = import('@/services/bindings').PrfItem_Serialize
+type ProfileOption = import('@/services/bindings').ProfilePatch['option']
 
 const ProfileCard = (props: {
   item: Item
@@ -41,8 +44,9 @@ const ProfileCard = (props: {
   onUpdate: (uid: string) => void
   onSwitch: (uid: string) => void
   onDelete: (uid: string) => void
+  onEdit: (item: Item) => void
 }) => {
-  const { item, isCurrent, busy, onUpdate, onSwitch, onDelete } = props
+  const { item, isCurrent, busy, onUpdate, onSwitch, onDelete, onEdit } = props
   const { t } = useTranslation()
   const [confirmDelete, setConfirmDelete] = useState(false)
   const extra = item.extra
@@ -84,6 +88,14 @@ const ProfileCard = (props: {
               {busy ? t('profiles.baize.updating') : t('profiles.baize.update')}
             </button>
           )}
+          <button
+            type="button"
+            className="bz-btn ghost small"
+            disabled={busy}
+            onClick={() => onEdit(item)}
+          >
+            {t('profiles.baize.edit')}
+          </button>
           <button
             type="button"
             className="bz-btn danger small"
@@ -145,9 +157,219 @@ const ProfileCard = (props: {
             <b>{dayjs(item.updated * 1000).fromNow()}</b>
           </span>
         ) : null}
+        {item.type === 'remote' ? (
+          <span>
+            {item.option?.allow_auto_update === false
+              ? t('profiles.baize.autoUpdateOff')
+              : t('profiles.baize.autoUpdateEvery', {
+                  hours: Math.max(
+                    1,
+                    Math.round((item.option?.update_interval ?? 1440) / 60),
+                  ),
+                })}
+          </span>
+        ) : null}
+      </div>
+      {item.desc ? <div className="bz-lbl">{item.desc}</div> : null}
+    </div>
+  )
+}
+
+type ProxyMode = 'direct' | 'system' | 'clash'
+
+const INTERVAL_HOURS = [1, 6, 12, 24]
+
+const EditDialog = (props: {
+  item: Item
+  saving: boolean
+  onClose: () => void
+  onSave: (item: Item, patch: EditPatch) => void
+}) => {
+  const { item, saving, onClose, onSave } = props
+  const { t } = useTranslation()
+  const isRemote = item.type === 'remote'
+  const [name, setName] = useState(item.name ?? '')
+  const [desc, setDesc] = useState(item.desc ?? '')
+  // Current URL stays masked; pasting a new one replaces it.
+  const [newUrl, setNewUrl] = useState('')
+  const [autoUpdate, setAutoUpdate] = useState(
+    item.option?.allow_auto_update !== false,
+  )
+  const currentHours = Math.max(
+    1,
+    Math.round((item.option?.update_interval ?? 1440) / 60),
+  )
+  const [hours, setHours] = useState(currentHours)
+  const [userAgent, setUserAgent] = useState(item.option?.user_agent ?? '')
+  const [proxyMode, setProxyMode] = useState<ProxyMode>(
+    item.option?.self_proxy
+      ? 'clash'
+      : item.option?.with_proxy
+        ? 'system'
+        : 'direct',
+  )
+  const [timeout, setTimeoutSecs] = useState(
+    item.option?.timeout_seconds ? String(item.option.timeout_seconds) : '',
+  )
+  const [acceptInvalidCerts, setAcceptInvalidCerts] = useState(
+    item.option?.danger_accept_invalid_certs ?? false,
+  )
+  const [invalidUrl, setInvalidUrl] = useState(false)
+  const hourOptions = INTERVAL_HOURS.includes(currentHours)
+    ? INTERVAL_HOURS
+    : [...INTERVAL_HOURS, currentHours].sort((a, b) => a - b)
+
+  const submit = () => {
+    const url = newUrl.trim()
+    if (url && !isValidUrl(url)) {
+      setInvalidUrl(true)
+      return
+    }
+    const timeoutNum = timeout.trim() ? Number(timeout) : undefined
+    onSave(item, {
+      name: name.trim() || item.name || undefined,
+      desc: desc.trim(),
+      // XBoard links need flag=clash, same as import.
+      url: url ? normalizeSubUrl(url) : undefined,
+      option: {
+        // patch replaces option wholesale; spread keeps merge/script/rules…
+        ...item.option,
+        allow_auto_update: autoUpdate,
+        update_interval: hours * 60,
+        user_agent: userAgent.trim() || undefined,
+        with_proxy: proxyMode === 'system',
+        self_proxy: proxyMode === 'clash',
+        timeout_seconds:
+          timeoutNum && Number.isFinite(timeoutNum) && timeoutNum > 0
+            ? Math.round(timeoutNum)
+            : undefined,
+        danger_accept_invalid_certs: acceptInvalidCerts,
+      },
+    })
+  }
+
+  return (
+    <div className="bz-modal-mask" onClick={onClose}>
+      <div className="bz-modal" onClick={(e) => e.stopPropagation()}>
+        <h3>{t('profiles.baize.editTitle')}</h3>
+        <div className="bz-field">
+          <label>{t('profiles.baize.editName')}</label>
+          <input
+            className="bz-input"
+            value={name}
+            autoFocus
+            onChange={(e) => setName(e.target.value)}
+          />
+        </div>
+        <div className="bz-field">
+          <label>{t('profiles.baize.editDesc')}</label>
+          <input
+            className="bz-input"
+            value={desc}
+            onChange={(e) => setDesc(e.target.value)}
+          />
+        </div>
+        {isRemote && (
+          <>
+            <div className="bz-field">
+              <label>{t('profiles.baize.editUrl')}</label>
+              <div className="bz-sub-url">{maskUrl(item.url)}</div>
+              <input
+                className="bz-input"
+                value={newUrl}
+                placeholder={t('profiles.baize.editUrlPlaceholder')}
+                onChange={(e) => {
+                  setInvalidUrl(false)
+                  setNewUrl(e.target.value)
+                }}
+              />
+              {invalidUrl && (
+                <div className="bz-err">{t('profiles.baize.editUrlInvalid')}</div>
+              )}
+            </div>
+            <div className="bz-field">
+              <label>{t('profiles.baize.autoUpdate')}</label>
+              <div className="bz-row">
+                <BzSwitch checked={autoUpdate} onChange={setAutoUpdate} />
+                <select
+                  className="bz-input"
+                  value={hours}
+                  disabled={!autoUpdate}
+                  onChange={(e) => setHours(Number(e.target.value))}
+                >
+                  {hourOptions.map((h) => (
+                    <option key={h} value={h}>
+                      {t('profiles.baize.autoUpdateEvery', { hours: h })}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <div className="bz-field">
+              <label>{t('profiles.baize.editUserAgent')}</label>
+              <input
+                className="bz-input"
+                value={userAgent}
+                placeholder={t('profiles.baize.editUserAgentPlaceholder')}
+                onChange={(e) => setUserAgent(e.target.value)}
+              />
+            </div>
+            <div className="bz-field">
+              <label>{t('profiles.baize.editProxyMode')}</label>
+              <select
+                className="bz-input"
+                value={proxyMode}
+                onChange={(e) => setProxyMode(e.target.value as ProxyMode)}
+              >
+                <option value="direct">{t('profiles.baize.proxyDirect')}</option>
+                <option value="system">{t('profiles.baize.proxySystem')}</option>
+                <option value="clash">{t('profiles.baize.proxyClash')}</option>
+              </select>
+            </div>
+            <div className="bz-field">
+              <label>{t('profiles.baize.editTimeout')}</label>
+              <input
+                className="bz-input"
+                inputMode="numeric"
+                value={timeout}
+                placeholder="60"
+                onChange={(e) =>
+                  setTimeoutSecs(e.target.value.replace(/\D/g, '').slice(0, 4))
+                }
+              />
+            </div>
+            <div className="bz-field">
+              <label>{t('profiles.baize.editAcceptInvalidCerts')}</label>
+              <BzSwitch
+                checked={acceptInvalidCerts}
+                onChange={setAcceptInvalidCerts}
+              />
+            </div>
+          </>
+        )}
+        <div className="bz-row" style={{ justifyContent: 'flex-end' }}>
+          <button type="button" className="bz-btn ghost" onClick={onClose}>
+            {t('profiles.baize.editCancel')}
+          </button>
+          <button
+            type="button"
+            className="bz-btn"
+            disabled={saving}
+            onClick={submit}
+          >
+            {saving ? t('profiles.baize.editSaving') : t('profiles.baize.editSave')}
+          </button>
+        </div>
       </div>
     </div>
   )
+}
+
+type EditPatch = {
+  name?: string
+  desc: string
+  url?: string
+  option: ProfileOption
 }
 
 const ProfilePage = () => {
@@ -156,6 +378,8 @@ const ProfilePage = () => {
   const [url, setUrl] = useState('')
   const [importing, setImporting] = useState(false)
   const [busyUid, setBusyUid] = useState<string | null>(null)
+  const [editing, setEditing] = useState<Item | null>(null)
+  const [savingEdit, setSavingEdit] = useState(false)
 
   const items = useMemo(
     () =>
@@ -254,6 +478,32 @@ const ProfilePage = () => {
     }
   })
 
+  const onSaveEdit = useLockFn(async (item: Item, patch: EditPatch) => {
+    if (!item.uid) return
+    setSavingEdit(true)
+    try {
+      await mutate(() => patchProfile(item.uid!, patch), {
+        id: 'patch-profile',
+        errorNotice: false,
+      })
+      if (patch.url) {
+        // URL changed: pull the new subscription right away so traffic and
+        // expiry refresh; on failure the old file stays in place.
+        await mutate(() => updateProfile(item.uid!), {
+          id: `update-profile:${item.uid}`,
+          errorNotice: false,
+        })
+      }
+      showNotice.success('profiles.baize.editSaved')
+      setEditing(null)
+    } catch (err) {
+      showNotice.error(err)
+    } finally {
+      setSavingEdit(false)
+      void mutateProfiles()
+    }
+  })
+
   const onDelete = useLockFn(async (uid: string) => {
     const wasCurrent = profiles?.current === uid
     setBusyUid(uid)
@@ -286,6 +536,7 @@ const ProfilePage = () => {
           onUpdate={onUpdate}
           onSwitch={onSwitch}
           onDelete={onDelete}
+          onEdit={setEditing}
         />
       ) : (
         <div className="bz-card">
@@ -331,8 +582,18 @@ const ProfilePage = () => {
           onUpdate={onUpdate}
           onSwitch={onSwitch}
           onDelete={onDelete}
+          onEdit={setEditing}
         />
       ))}
+
+      {editing && (
+        <EditDialog
+          item={editing}
+          saving={savingEdit}
+          onClose={() => setEditing(null)}
+          onSave={(item, patch) => void onSaveEdit(item, patch)}
+        />
+      )}
     </div>
   )
 }

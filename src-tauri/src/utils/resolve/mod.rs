@@ -57,7 +57,7 @@ async fn resolve_setup() {
     logging!(info, Type::ClashVergeRev, "Version: {}", env!("CARGO_PKG_VERSION"));
 
     // Migrate before windows or timers can change the loaded config.
-    logging_error!(Type::Setup, init::migrate_short_update_intervals().await);
+    logging_error!(Type::Setup, init::migrate_profile_update_intervals().await);
 
     #[cfg(target_os = "macos")]
     resolve_dock_show().await;

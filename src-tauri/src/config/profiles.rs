@@ -338,6 +338,31 @@ impl IProfiles {
         raised
     }
 
+    /// Remote profiles without a scheduled interval get the default one, so
+    /// subscriptions imported before auto-update existed start updating after
+    /// upgrade. An explicit opt-out (`allow_auto_update = false`) is respected.
+    /// Idempotent; returns how many changed.
+    pub fn ensure_default_auto_update(&mut self, default_minutes: u64) -> usize {
+        let mut changed = 0;
+        for item in self.items.iter_mut().flatten() {
+            if item.itype.as_deref() != Some("remote") {
+                continue;
+            }
+            let option = item.option.get_or_insert_with(PrfOption::default);
+            if option.allow_auto_update == Some(false) {
+                continue;
+            }
+            if matches!(option.update_interval, None | Some(0)) {
+                option.update_interval = Some(default_minutes);
+                if option.allow_auto_update.is_none() {
+                    option.allow_auto_update = Some(true);
+                }
+                changed += 1;
+            }
+        }
+        changed
+    }
+
     pub(crate) fn plan_delete_item(&mut self, uid: &str) -> Result<(bool, ProfileDeletePlan)> {
         let deleting_current = self.current.as_deref().is_none_or(|current| current == uid);
         let delete_uids = self.get_item(uid)?.option.as_ref().map_or_else(Vec::new, |op| {
@@ -1172,6 +1197,54 @@ mod tests {
             0,
             "a second pass must be a no-op, so re-running the migration cannot churn the file"
         );
+    }
+
+    #[test]
+    fn default_auto_update_fills_missing_interval_but_respects_opt_out() {
+        let mut opted_out = interval_item("opted-out", None);
+        opted_out.option.as_mut().unwrap().allow_auto_update = Some(false);
+        let mut local = interval_item("local", None);
+        local.itype = Some("local".into());
+        let mut profiles = IProfiles {
+            current: None,
+            items: Some(vec![
+                interval_item("no-interval", None),
+                interval_item("zero", Some(0)),
+                interval_item("custom", Some(360)),
+                opted_out,
+                local,
+                PrfItem {
+                    uid: Some("no-option".into()),
+                    itype: Some("remote".into()),
+                    option: None,
+                    ..PrfItem::default()
+                },
+            ]),
+        };
+        assert_eq!(profiles.ensure_default_auto_update(1440), 3);
+        let state: Vec<(Option<u64>, Option<bool>)> = profiles
+            .items
+            .iter()
+            .flatten()
+            .map(|i| {
+                (
+                    i.option.as_ref().and_then(|o| o.update_interval),
+                    i.option.as_ref().and_then(|o| o.allow_auto_update),
+                )
+            })
+            .collect();
+        assert_eq!(
+            state,
+            vec![
+                (Some(1440), Some(true)),
+                (Some(1440), Some(true)),
+                (Some(360), None),
+                (None, Some(false)),
+                (None, None),
+                (Some(1440), Some(true)),
+            ]
+        );
+        assert_eq!(profiles.ensure_default_auto_update(1440), 0);
     }
 
     #[test]

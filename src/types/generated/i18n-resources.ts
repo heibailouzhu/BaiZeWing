@@ -298,10 +298,29 @@ export interface TranslationResources {
     profiles: {
       baize: {
         add: string
+        autoUpdate: string
+        autoUpdateEvery: string
+        autoUpdateOff: string
         confirmDelete: string
         current: string
         days: string
         delete: string
+        edit: string
+        editAcceptInvalidCerts: string
+        editCancel: string
+        editDesc: string
+        editName: string
+        editProxyMode: string
+        editSave: string
+        editSaved: string
+        editSaving: string
+        editTimeout: string
+        editTitle: string
+        editUrl: string
+        editUrlInvalid: string
+        editUrlPlaceholder: string
+        editUserAgent: string
+        editUserAgentPlaceholder: string
         empty: string
         expire: string
         expired: string
@@ -309,6 +328,9 @@ export interface TranslationResources {
         importing: string
         lastUpdate: string
         localOnly: string
+        proxyClash: string
+        proxyDirect: string
+        proxySystem: string
         remaining: string
         subscription: string
         switch: string

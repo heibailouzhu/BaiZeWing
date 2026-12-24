@@ -248,43 +248,39 @@ async fn migrate_legacy_macos_service_logs(log_dir: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Once per install; the marker is written even when no interval needed raising.
-pub async fn migrate_short_update_intervals() -> Result<()> {
-    let marker = dirs::update_interval_migrated_path()?;
-    if fs::try_exists(&marker).await? {
-        return Ok(());
-    }
-
+/// Every startup, before the timer reads profiles: floor too-short intervals
+/// and give remote profiles that never got an interval (panel sent no header)
+/// the default 24h auto-update. Explicit opt-outs are respected; idempotent.
+pub async fn migrate_profile_update_intervals() -> Result<()> {
     // Same lock order as other writers; saving inside the closure keeps a racing restore intact.
     let _profile_write = crate::config::profiles::PROFILE_WRITE_LOCK.lock().await;
 
     let min = constants::profile::MIN_UPDATE_INTERVAL;
-    let raised = Config::profiles()
+    let default = constants::profile::DEFAULT_UPDATE_INTERVAL;
+    let changed = Config::profiles()
         .await
         .with_data_modify(|mut profiles: IProfiles| async move {
-            // A failed profiles load (bare default) must not burn the one-shot marker.
             if profiles.items.is_none() {
-                anyhow::bail!("profiles.yaml was not loaded; refusing to record the migration as done");
+                anyhow::bail!("profiles.yaml was not loaded; skipping interval migration");
             }
-            let raised = profiles.raise_short_update_intervals(min);
-            if raised > 0 {
+            let changed = profiles.raise_short_update_intervals(min)
+                + profiles.ensure_default_auto_update(default);
+            if changed > 0 {
                 profiles.save_file().await?;
             }
-            Ok((profiles, raised))
+            Ok((profiles, changed))
         })
         .await?;
 
-    if raised > 0 {
+    if changed > 0 {
         logging!(
             info,
             Type::Setup,
-            "已将 {} 个订阅的自动更新间隔提升到 {} 分钟",
-            raised,
-            min
+            "已为 {} 个订阅补齐/修正自动更新间隔（默认 {} 分钟）",
+            changed,
+            default
         );
     }
-
-    fs::write(&marker, b"").await?;
     Ok(())
 }
 

@@ -120,7 +120,12 @@ const SettingPage = () => {
     }
     try {
       await patchCurrent({
-        option: { ...current.option, allow_auto_update: value },
+        option: {
+          ...current.option,
+          allow_auto_update: value,
+          // Turning it on without an interval would schedule nothing.
+          update_interval: current.option?.update_interval || 1440,
+        },
       })
     } catch (err) {
       showNotice.error(err)
@@ -170,11 +175,12 @@ const SettingPage = () => {
           title={t('settings.baize.autoUpdate')}
           desc={
             current
-              ? current.option?.update_interval
-                ? t('settings.baize.autoUpdateEvery', {
-                    hours: Math.round(current.option.update_interval / 60),
-                  })
-                : t('settings.baize.autoUpdatePanel')
+              ? t('settings.baize.autoUpdateEvery', {
+                  hours: Math.max(
+                    1,
+                    Math.round((current.option?.update_interval ?? 1440) / 60),
+                  ),
+                })
               : t('settings.baize.autoUpdateAfterImport')
           }
         >
