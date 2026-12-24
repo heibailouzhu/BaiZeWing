@@ -35,12 +35,6 @@ jobs:
             artifact: BaizeWing-macOS-arm64
             bundle-path: target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
             updater-path: target/aarch64-apple-darwin/release/bundle/macos/*.app.tar.gz*
-          - os: macos-15
-            target: x86_64-apple-darwin
-            label: macOS Intel
-            artifact: BaizeWing-macOS-x64
-            bundle-path: target/x86_64-apple-darwin/release/bundle/dmg/*.dmg
-            updater-path: target/x86_64-apple-darwin/release/bundle/macos/*.app.tar.gz*
 
     runs-on: ${{ matrix.os }}
     steps:
@@ -51,7 +45,7 @@ jobs:
         uses: dtolnay/rust-toolchain@master
         with:
           toolchain: '1.99.0'
-          targets: ${{ matrix.target }}
+          targets: ${{ matrix.target == 'aarch64-apple-darwin' && 'aarch64-apple-darwin,x86_64-apple-darwin' || matrix.target }}
 
       - name: Rust cache
         uses: Swatinem/rust-cache@v2
@@ -108,6 +102,35 @@ jobs:
           path: |
             ${{ matrix.bundle-path }}
             ${{ matrix.updater-path }}
+          if-no-files-found: error
+          retention-days: 30
+
+      # One macOS job builds both targets: parallel mac jobs queue-cancel
+      # each other on this account, sequential in one job does not.
+      - name: Prebuild Intel core
+        if: matrix.target == 'aarch64-apple-darwin'
+        run: pnpm run prebuild x86_64-apple-darwin
+
+      - name: Tauri build Intel
+        if: matrix.target == 'aarch64-apple-darwin'
+        shell: bash
+        env:
+          NODE_OPTIONS: '--max_old_space_size=4096'
+          APPLE_SIGNING_IDENTITY: '-'
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
+        run: |
+          set -o pipefail
+          pnpm build --target x86_64-apple-darwin 2>&1 | tee build-x64.log
+
+      - name: Upload Intel bundle
+        if: matrix.target == 'aarch64-apple-darwin'
+        uses: actions/upload-artifact@v4
+        with:
+          name: BaizeWing-macOS-x64
+          path: |
+            target/x86_64-apple-darwin/release/bundle/dmg/*.dmg
+            target/x86_64-apple-darwin/release/bundle/macos/*.app.tar.gz*
           if-no-files-found: error
           retention-days: 30
 
