@@ -8,6 +8,8 @@ use parking_lot::Mutex;
 use std::sync::mpsc::RecvTimeoutError;
 use tokio::time::Duration;
 #[cfg(target_os = "macos")]
+use crate::utils::window_manager::WindowManager;
+#[cfg(target_os = "macos")]
 use tokio::time::timeout;
 
 #[cfg(target_os = "windows")]
