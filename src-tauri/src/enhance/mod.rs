@@ -532,6 +532,22 @@ fn is_ipv4_shorthand_loopback(addr: &str) -> bool {
     }
 }
 
+/// The user's node selection must survive core restarts and config reloads.
+/// `profile.store-selected` is what makes mihomo persist selector choices in
+/// cache.db; the merge template sets it, but a subscription (or an empty
+/// merge slot) can leave it absent/false, so force it on the final config.
+/// Other `profile` keys from the subscription (e.g. store-fake-ip) are kept.
+fn ensure_store_selected(mut config: Mapping) -> Mapping {
+    let mut profile = config
+        .get("profile")
+        .and_then(Value::as_mapping)
+        .cloned()
+        .unwrap_or_default();
+    profile.insert(Value::from("store-selected"), Value::from(true));
+    config.insert(Value::from("profile"), Value::Mapping(profile));
+    config
+}
+
 fn ensure_lan_bind_address(mut config: Mapping) -> Mapping {
     let allow_lan = config.get("allow-lan").and_then(Value::as_bool).unwrap_or(false);
 
@@ -1190,6 +1206,7 @@ pub async fn enhance(
     let config = rewrite_legacy_dns_listen(config);
     let config = remap_proxy_server_self_reference(config);
     let config = ensure_lan_bind_address(config);
+    let config = ensure_store_selected(config);
 
     let config = cleanup_proxy_groups(config);
     let config = use_sort(config);
@@ -1203,7 +1220,7 @@ pub async fn enhance(
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::panic, reason = "tests assert by panicking")]
 mod fake_ip_tests {
-    use super::{Mapping, Value, ensure_fake_ip_range6};
+    use super::{Mapping, Value, ensure_fake_ip_range6, ensure_store_selected};
 
     fn dns(pairs: &[(&str, Value)]) -> Mapping {
         let mut map = Mapping::new();
@@ -1657,9 +1674,9 @@ mod authoritative_field_tests {
 #[cfg(test)]
 mod tests {
     use super::{
-        AuthoritativeFields, ChainItem, ChainType, Mapping, cleanup_proxy_groups, ensure_lan_bind_address,
-        process_global_items, process_profile_items, remap_proxy_server_self_reference, rewrite_legacy_dns_listen,
-        use_keys,
+        AuthoritativeFields, ChainItem, ChainType, Mapping, Value, cleanup_proxy_groups, ensure_lan_bind_address,
+        ensure_store_selected, process_global_items, process_profile_items, remap_proxy_server_self_reference,
+        rewrite_legacy_dns_listen, use_keys,
     };
     use std::collections::HashMap;
 
@@ -1685,6 +1702,18 @@ mod tests {
                 "{input}"
             );
         }
+    }
+
+    #[test]
+    fn store_selected_is_forced_on_and_other_profile_keys_kept() {
+        let absent = ensure_store_selected(mapping("proxies: []"));
+        assert_eq!(absent["profile"]["store-selected"], Value::from(true));
+
+        let off = ensure_store_selected(mapping(
+            "profile: {store-selected: false, store-fake-ip: true}",
+        ));
+        assert_eq!(off["profile"]["store-selected"], Value::from(true));
+        assert_eq!(off["profile"]["store-fake-ip"], Value::from(true));
     }
 
     #[test]

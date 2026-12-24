@@ -365,7 +365,30 @@ select.bz-input {
 }
 .bz-node.sel {
   border-color: var(--bz-acc);
-  box-shadow: 0 0 0 1px var(--bz-acc);
+  background: color-mix(in srgb, var(--bz-acc) 22%, var(--bz-panel2));
+  box-shadow:
+    0 0 0 1.5px var(--bz-acc),
+    inset 3px 0 0 var(--bz-acc);
+}
+.bz-node.sel .bz-nm {
+  font-weight: 700;
+}
+.bz-node .bz-check {
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--bz-acc);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.bz-group-now {
+  color: var(--bz-acc);
+  font-weight: 700;
 }
 .bz-node .bz-nm {
   flex: 1;

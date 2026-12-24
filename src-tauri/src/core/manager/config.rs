@@ -340,6 +340,15 @@ impl CoreManager {
         };
         if outcome.is_valid() {
             transaction.commit();
+            // A config reload recreates selector groups at their defaults;
+            // put the recorded selections back. Profile switches restore
+            // after commit instead, while their candidate is uncommitted.
+            if !PROFILE_SELECTIONS_PENDING_COMMIT
+                .try_with(|pending| *pending)
+                .unwrap_or(false)
+            {
+                crate::config::profiles::restore_selected_nodes().await;
+            }
         }
         Ok(outcome)
     }

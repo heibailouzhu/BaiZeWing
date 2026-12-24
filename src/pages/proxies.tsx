@@ -73,6 +73,11 @@ const NodeRow = (props: {
       disabled={member.kind === 'unresolved'}
       onClick={() => onSelect(member)}
     >
+      {selected ? (
+        <span className="bz-check" aria-hidden="true">
+          ✓
+        </span>
+      ) : null}
       <span className="bz-nm" title={member.ref.name}>
         {member.ref.name}
         {now ? <span className="bz-lbl"> · {now}</span> : null}
@@ -144,12 +149,19 @@ const ProxyPage = () => {
   const visibleGroups = useMemo(() => {
     const kw = keyword.trim().toLowerCase()
     if (!kw || !proxyView) return groups
+    // A node belongs to several groups (main selector, rule groups like
+    // 海外AI); while searching, show each match once, under its first group,
+    // instead of repeating it in every group that contains it.
+    const seen = new Set<string>()
     return groups
       .map((group) => ({
         group,
-        members: group.members.filter((ref) =>
-          ref.name.toLowerCase().includes(kw),
-        ),
+        members: group.members.filter((ref) => {
+          if (!ref.name.toLowerCase().includes(kw)) return false
+          if (seen.has(ref.name)) return false
+          seen.add(ref.name)
+          return true
+        }),
       }))
       .filter(({ members }) => members.length > 0)
       .map(({ group, members }) => ({ ...group, members }))
@@ -305,7 +317,7 @@ const ProxyPage = () => {
                 <span>
                   {group.name}
                   {group.now ? (
-                    <span className="bz-lbl"> · {group.now}</span>
+                    <span className="bz-group-now"> · {group.now}</span>
                   ) : null}
                 </span>
                 <span className="bz-lbl">{group.type}</span>
