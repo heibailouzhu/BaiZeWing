@@ -35,7 +35,7 @@ jobs:
             artifact: BaizeWing-macOS-arm64
             bundle-path: target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
             updater-path: target/aarch64-apple-darwin/release/bundle/macos/*.app.tar.gz*
-          - os: macos-latest
+          - os: macos-15
             target: x86_64-apple-darwin
             label: macOS Intel
             artifact: BaizeWing-macOS-x64
