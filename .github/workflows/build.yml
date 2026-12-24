@@ -78,16 +78,28 @@ jobs:
           pnpm run prebuild ${{ matrix.target }}
 
       - name: Tauri build
-        uses: tauri-apps/tauri-action@v0
+        shell: bash
         env:
           NODE_OPTIONS: '--max_old_space_size=4096'
           # Mac ad-hoc 签名；updater 产物用 TAURI_SIGNING_PRIVATE_KEY 签名
           APPLE_SIGNING_IDENTITY: '-'
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
-        with:
-          tauriScript: pnpm
-          args: --target ${{ matrix.target }}
+        run: |
+          set -o pipefail
+          pnpm build --target ${{ matrix.target }} 2>&1 | tee build.log
+
+      # 构建失败时把错误行发成 annotation，方便从 API 直接看原因
+      - name: Surface build errors
+        if: failure()
+        shell: bash
+        run: |
+          grep -E '^(error|Error|failed|.*error\[)' build.log | head -20 | while IFS= read -r line; do
+            echo "::error::${line}"
+          done
+          tail -30 build.log | while IFS= read -r line; do
+            echo "::error::tail: ${line}"
+          done
 
       - name: Upload bundle
         uses: actions/upload-artifact@v4
