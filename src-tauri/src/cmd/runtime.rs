@@ -17,32 +17,6 @@ pub async fn get_runtime_config() -> CmdResult<Option<crate::ipc::YamlMapping>> 
 
 #[tauri::command]
 #[specta::specta]
-pub async fn get_runtime_yaml() -> CmdResult<std::string::String> {
-    let runtime = Config::runtime().await;
-    let runtime = runtime.latest_arc();
-
-    let config = runtime.config.as_ref();
-    config
-        .ok_or_else(|| anyhow!("failed to parse config to yaml file"))
-        .and_then(|config| yaml_emitter::to_mihomo_config_string(config).context("failed to convert config to yaml"))
-        .stringify_err()
-}
-
-#[tauri::command]
-#[specta::specta]
-pub async fn get_runtime_logs() -> CmdResult<RuntimeLogs> {
-    Ok(RuntimeLogs(Config::runtime().await.latest_arc().chain_logs.clone()))
-}
-
-#[derive(serde::Serialize, specta::Type)]
-#[serde(transparent)]
-pub struct RuntimeLogs(
-    #[specta(type = HashMap<std::string::String, Vec<(std::string::String, std::string::String)>>)]
-    HashMap<String, Vec<(String, String)>>,
-);
-
-#[tauri::command]
-#[specta::specta]
 pub fn take_discarded_keys_notice() -> Option<std::string::String> {
     crate::enhance::take_discarded_keys_notice().map(Into::into)
 }

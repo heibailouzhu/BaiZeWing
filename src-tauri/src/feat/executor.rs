@@ -5,10 +5,8 @@ use crate::{
         Config, IVerge,
         snapshot::{capture_config_files, restore_files},
     },
-    core::auto_backup::AutoBackupManager,
     core::{
-        CoreManager, SilentUpdater, autostart, hotkey, lightweight, logger, manager::ConfigUpdateGuard, proxy_control,
-        tray,
+        CoreManager, SilentUpdater, autostart, lightweight, logger, manager::ConfigUpdateGuard, proxy_control, tray,
     },
 };
 use anyhow::Result;
@@ -70,11 +68,6 @@ async fn ensure_effect(
             } else {
                 proxy_control::apply().await?;
                 proxy_control::refresh_guard().await?;
-            }
-        }
-        Effect::Hotkey => {
-            if let Some(hotkeys) = &patch.hotkeys {
-                hotkey::Hotkey::global().update(hotkeys.to_owned()).await?;
             }
         }
         Effect::TrayMenu => tray::Tray::global().update_menu().await?,
@@ -169,7 +162,6 @@ pub(super) async fn apply(config_write: &MutexGuard<'_, ()>, patch: Patch<'_>, e
             if effects.contains(&Effect::ClashConfig) {
                 announce(Refresh::Clash);
             }
-            logging_error!(Type::Backup, AutoBackupManager::global().refresh_settings().await);
             announce(Refresh::Verge);
         }
         Patch::Clash(_) => announce(Refresh::Clash),

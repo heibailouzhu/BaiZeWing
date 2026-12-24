@@ -6,15 +6,12 @@ use crate::utils::window_manager::WindowManager;
 use crate::{
     config::{
         Config, IProfiles, PrfItem, PrfOption,
-        profiles::{
-            PROFILE_WRITE_LOCK, profiles_append_item_with_filedata_safe, profiles_patch_item_safe,
-            profiles_reorder_safe, profiles_save_file_safe,
-        },
+        profiles::{PROFILE_WRITE_LOCK, profiles_patch_item_safe, profiles_save_file_safe},
         profiles_append_item_safe,
     },
     core::{CoreManager, handle, timer::Timer, tray::Tray, validate::ValidationOutcome},
     feat,
-    utils::{dirs, help},
+    utils::help,
 };
 use clash_verge_draft::{Draft, SharedDraft};
 use clash_verge_logging::{Type, logging, logging_error};
@@ -94,46 +91,6 @@ pub async fn import_profile(url: std::string::String, option: Option<PrfOption>)
     }
 
     Ok(())
-}
-
-#[tauri::command]
-#[specta::specta]
-pub async fn reorder_profile(active_id: std::string::String, over_id: std::string::String) -> CmdResult {
-    let active_id: String = active_id.into();
-    let over_id: String = over_id.into();
-    match profiles_reorder_safe(&active_id, &over_id).await {
-        Ok(_) => {
-            logging!(info, Type::Cmd, "重新排序配置文件: {} -> {}", active_id, over_id);
-            Ok(())
-        }
-        Err(err) => {
-            logging!(
-                error,
-                Type::Cmd,
-                "重新排序配置文件失败: {} -> {}: {err:#}",
-                active_id,
-                over_id
-            );
-            Err(coded_error("PROFILE_REORDER_FAILED", err))
-        }
-    }
-}
-
-#[tauri::command]
-#[specta::specta]
-pub async fn create_profile(item: ProfileCreate, file_data: Option<std::string::String>) -> CmdResult {
-    let item: PrfItem = item.into();
-    let file_data = file_data.map(String::from);
-    match profiles_append_item_with_filedata_safe(&item, file_data).await {
-        Ok(_) => {
-            profiles_save_file_safe()
-                .await
-                .with_error_code("PROFILE_CREATE_FAILED")?;
-            logging_error!(Type::Timer, Timer::global().refresh().await);
-            Ok(())
-        }
-        Err(err) => Err(coded_error("PROFILE_CREATE_FAILED", err)),
-    }
 }
 
 #[tauri::command]
@@ -476,75 +433,6 @@ pub async fn patch_profile(index: std::string::String, profile: ProfilePatch) ->
     }
 
     Ok(())
-}
-
-#[tauri::command]
-#[specta::specta]
-pub async fn view_profile(index: std::string::String) -> CmdResult {
-    let profiles = Config::profiles().await;
-    let profiles_ref = profiles.latest_arc();
-    let file = profiles_ref
-        .get_item(&index)
-        .with_error_code("PROFILE_OPEN_FAILED")?
-        .file
-        .as_ref()
-        .ok_or_else(|| coded_error("PROFILE_OPEN_FAILED", "the file field is null"))?;
-
-    let path = dirs::app_profiles_dir()
-        .with_error_code("PROFILE_OPEN_FAILED")?
-        .join(file.as_str());
-    if !path.exists() {
-        return CmdResult::Err(coded_error(
-            "PROFILE_OPEN_FAILED",
-            format!("file not found \"{}\"", path.display()),
-        ));
-    }
-
-    help::open_file(path).with_error_code("PROFILE_OPEN_FAILED")
-}
-
-#[tauri::command]
-#[specta::specta]
-pub async fn read_profile_file(index: std::string::String) -> CmdResult<std::string::String> {
-    let item = {
-        let profiles = Config::profiles().await;
-        let profiles_ref = profiles.latest_arc();
-        PrfItem {
-            file: profiles_ref
-                .get_item(&index)
-                .with_error_code("PROFILE_READ_FAILED")?
-                .file
-                .to_owned(),
-            ..Default::default()
-        }
-    };
-
-    if let Some(file) = item.file.as_ref() {
-        let path = dirs::app_profiles_dir()
-            .with_error_code("PROFILE_READ_FAILED")?
-            .join(file.as_str());
-        match tokio::fs::try_exists(&path).await {
-            Ok(true) => {}
-            Ok(false) => return Ok(std::string::String::new()),
-            Err(err) => {
-                return Err(coded_error(
-                    "PROFILE_READ_FAILED",
-                    format!("failed to check profile file \"{}\": {err}", path.display()),
-                ));
-            }
-        }
-    }
-
-    let data = item.read_file().await.with_error_code("PROFILE_READ_FAILED")?;
-    Ok(data.into())
-}
-
-#[tauri::command]
-#[specta::specta]
-pub async fn get_next_update_time(uid: std::string::String) -> CmdResult<Option<i64>> {
-    let timer = Timer::global();
-    let next_time = timer.get_next_update_time(&uid).await;
-    Ok(next_time)
 }
 
 #[cfg(test)]

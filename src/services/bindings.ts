@@ -4,32 +4,21 @@ import { invoke as __TAURI_INVOKE, Channel } from '@tauri-apps/api/core'
 
 /** Commands */
 export const commands = {
-  getSystemInfo: () => __TAURI_INVOKE<SystemInfo>('get_system_info'),
   /**  获取应用的运行时间（毫秒） */
   getAppUptime: () => __TAURI_INVOKE<number>('get_app_uptime'),
-  exportDiagnosticInfo: () => __TAURI_INVOKE<null>('export_diagnostic_info'),
-  probeListener: (request: ListenerProbe) =>
-    __TAURI_INVOKE<ListenerProbeOutcome>('probe_listener', { request }),
   saveProxyPorts: (settings: ProxyPortSettings) =>
     __TAURI_INVOKE<SaveProxyPortsOutcome>('save_proxy_ports', { settings }),
   getSysProxy: () => __TAURI_INVOKE<SystemProxy>('get_sys_proxy'),
   getAutoProxy: () => __TAURI_INVOKE<AutoProxy>('get_auto_proxy'),
   getEmbeddedServerPort: () =>
     __TAURI_INVOKE<number>('get_embedded_server_port'),
-  openAppDir: () => __TAURI_INVOKE<null>('open_app_dir'),
   openLogsDir: () => __TAURI_INVOKE<null>('open_logs_dir'),
   openCoreDir: () => __TAURI_INVOKE<null>('open_core_dir'),
-  getNetworkInterfaces: () =>
-    __TAURI_INVOKE<string[]>('get_network_interfaces'),
-  getSystemHostname: () => __TAURI_INVOKE<string>('get_system_hostname'),
   restartApp: () => __TAURI_INVOKE<null>('restart_app'),
   installUpdate: (version: string, onEvent: Channel<DownloadEvent>) =>
     __TAURI_INVOKE<boolean>('install_update', { version, onEvent }),
   cancelUpdateDownload: () => __TAURI_INVOKE<void>('cancel_update_download'),
   restartCore: () => __TAURI_INVOKE<null>('restart_core'),
-  /**  Replaces the managed core binary atomically instead of letting mihomo overwrite itself. */
-  upgradeClashCore: (force: boolean) =>
-    __TAURI_INVOKE<CoreUpgradeReport>('upgrade_clash_core', { force }),
   /**  Returns one coherent core/service snapshot instead of independently refreshed state. */
   getRuntimeState: () => __TAURI_INVOKE<RunStateView>('get_runtime_state'),
   getPendingFailures: () =>
@@ -52,20 +41,9 @@ export const commands = {
     __TAURI_INVOKE<null>('patch_clash_mode', { payload }),
   /**  Reads the saved mode without depending on strict mihomo `/configs` deserialization. */
   getClashMode: () => __TAURI_INVOKE<string | null>('get_clash_mode'),
-  changeClashCore: (clashCore: string) =>
-    __TAURI_INVOKE<{
-      /**  Stable frontend identifier, when classified. */
-      code?: string | null
-      /**  Human-readable diagnostic detail. */
-      detail: string
-      /**  Requested operation when known by the command. */
-      operation?: FailedOperation | null
-    } | null>('change_clash_core', { clashCore }),
   getRuntimeConfig: () =>
     __TAURI_INVOKE<{ [key in string]: JsonValue } | null>('get_runtime_config'),
   getProxyView: () => __TAURI_INVOKE<ProxyViewV1_Serialize>('get_proxy_view'),
-  getRuntimeYaml: () => __TAURI_INVOKE<string>('get_runtime_yaml'),
-  getRuntimeLogs: () => __TAURI_INVOKE<RuntimeLogs>('get_runtime_logs'),
   getRuntimeProxyChainConfig: (proxyChainExitNode: string) =>
     __TAURI_INVOKE<string>('get_runtime_proxy_chain_config', {
       proxyChainExitNode,
@@ -74,8 +52,6 @@ export const commands = {
     __TAURI_INVOKE<ValidationOutcome>('update_proxy_chain_config_in_runtime', {
       proxyChainConfig,
     }),
-  invokeUwpTool: () => __TAURI_INVOKE<null>('invoke_uwp_tool'),
-  copyClashEnv: () => __TAURI_INVOKE<null>('copy_clash_env'),
   syncTrayProxySelection: () =>
     __TAURI_INVOKE<null>('sync_tray_proxy_selection'),
   /**  Merges one selection pair into fresh backend state to avoid stale-list overwrites. */
@@ -128,26 +104,12 @@ export const commands = {
   /**  修改Verge配置 */
   patchVergeConfig: (payload: IVerge_Deserialize) =>
     __TAURI_INVOKE<null>('patch_verge_config', { payload }),
-  testDelay: (url: string) => __TAURI_INVOKE<number>('test_delay', { url }),
-  getAppDir: () => __TAURI_INVOKE<string>('get_app_dir'),
-  copyIconFile: (path: string, iconInfo: IconInfo) =>
-    __TAURI_INVOKE<string>('copy_icon_file', { path, iconInfo }),
-  downloadIconCache: (url: string, name: string) =>
-    __TAURI_INVOKE<string>('download_icon_cache', { url, name }),
-  openDevtools: () => __TAURI_INVOKE<void>('open_devtools'),
-  exitApp: () => __TAURI_INVOKE<void>('exit_app'),
-  getNetworkInterfacesInfo: () =>
-    __TAURI_INVOKE<NetworkInterfaceView[]>('get_network_interfaces_info'),
   getProfiles: () => __TAURI_INVOKE<IProfiles_Serialize>('get_profiles'),
   enhanceProfiles: () => __TAURI_INVOKE<ValidationOutcome>('enhance_profiles'),
   patchProfilesConfig: (profiles: ProfileSelection) =>
     __TAURI_INVOKE<ValidationOutcome>('patch_profiles_config', { profiles }),
-  viewProfile: (index: string) =>
-    __TAURI_INVOKE<null>('view_profile', { index }),
   patchProfile: (index: string, profile: ProfilePatch_Deserialize) =>
     __TAURI_INVOKE<null>('patch_profile', { index, profile }),
-  createProfile: (item: ProfileCreate_Deserialize, fileData: string | null) =>
-    __TAURI_INVOKE<null>('create_profile', { item, fileData }),
   importProfile: (
     url: string,
     option: {
@@ -170,8 +132,6 @@ export const commands = {
       groups?: string | null
     } | null,
   ) => __TAURI_INVOKE<null>('import_profile', { url, option }),
-  reorderProfile: (activeId: string, overId: string) =>
-    __TAURI_INVOKE<null>('reorder_profile', { activeId, overId }),
   updateProfile: (
     index: string,
     option: {
@@ -196,36 +156,6 @@ export const commands = {
   ) => __TAURI_INVOKE<null>('update_profile', { index, option }),
   deleteProfile: (index: string) =>
     __TAURI_INVOKE<null>('delete_profile', { index }),
-  readProfileFile: (index: string) =>
-    __TAURI_INVOKE<string>('read_profile_file', { index }),
-  /**  保存profiles的配置 */
-  saveProfileFile: (index: string, fileData: string | null) =>
-    __TAURI_INVOKE<ValidationOutcome>('save_profile_file', { index, fileData }),
-  getNextUpdateTime: (uid: string) =>
-    __TAURI_INVOKE<number | null>('get_next_update_time', { uid }),
-  createLocalBackup: () => __TAURI_INVOKE<null>('create_local_backup'),
-  listLocalBackup: () => __TAURI_INVOKE<LocalBackupFile[]>('list_local_backup'),
-  deleteLocalBackup: (filename: string) =>
-    __TAURI_INVOKE<null>('delete_local_backup', { filename }),
-  restoreLocalBackup: (filename: string) =>
-    __TAURI_INVOKE<null>('restore_local_backup', { filename }),
-  importLocalBackup: (source: string) =>
-    __TAURI_INVOKE<string>('import_local_backup', { source }),
-  exportLocalBackup: (filename: string, destination: string) =>
-    __TAURI_INVOKE<null>('export_local_backup', { filename, destination }),
-  createWebdavBackup: () => __TAURI_INVOKE<null>('create_webdav_backup'),
-  saveWebdavConfig: (url: string, username: string, password: string) =>
-    __TAURI_INVOKE<null>('save_webdav_config', { url, username, password }),
-  listWebdavBackup: () => __TAURI_INVOKE<WebDavFile[]>('list_webdav_backup'),
-  deleteWebdavBackup: (filename: string) =>
-    __TAURI_INVOKE<null>('delete_webdav_backup', { filename }),
-  restoreWebdavBackup: (filename: string) =>
-    __TAURI_INVOKE<null>('restore_webdav_backup', { filename }),
-  getUnlockItems: () => __TAURI_INVOKE<UnlockItem[]>('get_unlock_items'),
-  checkMediaUnlock: (onComplete: Channel<UnlockItem>) =>
-    __TAURI_INVOKE<UnlockItem[]>('check_media_unlock', { onComplete }),
-  checkMediaUnlockItem: (name: string) =>
-    __TAURI_INVOKE<UnlockItem>('check_media_unlock_item', { name }),
 }
 
 /* Types */
@@ -275,11 +205,6 @@ export type CoreFailure =
   | { kind: 'startFailed'; detail: string }
   | { kind: 'serviceCoreStopped'; detail: string }
 
-export type CoreUpgradeReport = {
-  /**  False when the managed core was already at the latest version. */
-  upgraded: boolean
-}
-
 export type DelayHistory = {
   time: string
   delay: number
@@ -312,6 +237,16 @@ export type FailedOperation =
   | 'systemProxyRestore'
   | 'systemProxyGuard'
 
+/**  One user rule. `policy` is `DIRECT`, `PROXY` (main proxy group), or a group name. */
+export type IBaizeUserRule = {
+  uid: string
+  /**  DOMAIN | DOMAIN-SUFFIX | IP-CIDR | IP-CIDR6 */
+  rule_type: string
+  value: string
+  policy: string
+  enabled: boolean
+}
+
 /**  Define the `profiles.yaml` schema */
 export type IProfiles = IProfiles_Serialize | IProfiles_Deserialize
 
@@ -329,14 +264,6 @@ export type IProfiles_Serialize = {
 
 /**  ### `verge.yaml` schema */
 export type IVerge = IVerge_Serialize | IVerge_Deserialize
-
-export type IBaizeUserRule = {
-  uid: string
-  rule_type: string
-  value: string
-  policy: string
-  enabled: boolean
-}
 
 export type IVergeTestItem = {
   uid?: string | null
@@ -405,7 +332,6 @@ export type IVerge_Deserialize = {
   clash_core?: string | null
   /**  format: {func},{key} */
   hotkeys?: string[] | null
-  enable_global_hotkey?: boolean | null
   home_cards?: JsonValue | null
   auto_close_connection?: boolean | null
   auto_check_update?: boolean | null
@@ -419,18 +345,11 @@ export type IVerge_Deserialize = {
   test_list?: IVergeTestItem[] | null
   /**  0: 不清理; 1: 1天；2: 7天; 3: 30天; 4: 90天 */
   auto_log_clean?: number | null
-  enable_auto_backup_schedule?: boolean | null
-  /**  Automatic backup interval in hours */
-  auto_backup_interval_hours?: number | null
-  auto_backup_on_change?: boolean | null
   verge_mixed_port?: number | null
   verge_socks_port?: number | null
   verge_socks_enabled?: boolean | null
   verge_port?: number | null
   verge_http_enabled?: boolean | null
-  webdav_url?: string | null
-  webdav_username?: string | null
-  webdav_password?: string | null
   tray_proxy_groups_display_mode?: string | null
   tray_inline_outbound_modes?: boolean | null
   enable_auto_light_weight_mode?: boolean | null
@@ -440,6 +359,7 @@ export type IVerge_Deserialize = {
   /**  代理页面自动滚动延迟（毫秒） */
   hover_jump_navigator_delay?: number | null
   enable_external_controller?: boolean | null
+  /**  User rules ("My Rules"): stored locally, prepended to subscription rules. */
   baize_user_rules?: IBaizeUserRule[] | null
   tray_icon?: string | null
   verge_redir_port?: number | null
@@ -496,7 +416,6 @@ export type IVerge_Serialize = {
   clash_core?: string | null
   /**  format: {func},{key} */
   hotkeys?: string[] | null
-  enable_global_hotkey: boolean | null
   home_cards: JsonValue | null
   auto_close_connection: boolean | null
   auto_check_update: boolean | null
@@ -510,18 +429,11 @@ export type IVerge_Serialize = {
   test_list: IVergeTestItem[] | null
   /**  0: 不清理; 1: 1天；2: 7天; 3: 30天; 4: 90天 */
   auto_log_clean: number | null
-  enable_auto_backup_schedule: boolean | null
-  /**  Automatic backup interval in hours */
-  auto_backup_interval_hours: number | null
-  auto_backup_on_change: boolean | null
   verge_mixed_port: number | null
   verge_socks_port: number | null
   verge_socks_enabled: boolean | null
   verge_port: number | null
   verge_http_enabled: boolean | null
-  webdav_url?: string | null
-  webdav_username?: string | null
-  webdav_password?: string | null
   tray_proxy_groups_display_mode?: string | null
   tray_inline_outbound_modes: boolean | null
   enable_auto_light_weight_mode: boolean | null
@@ -531,27 +443,14 @@ export type IVerge_Serialize = {
   /**  代理页面自动滚动延迟（毫秒） */
   hover_jump_navigator_delay: number | null
   enable_external_controller: boolean | null
-  baize_user_rules: IBaizeUserRule[] | null
+  /**  User rules ("My Rules"): stored locally, prepended to subscription rules. */
+  baize_user_rules?: IBaizeUserRule[] | null
   tray_icon?: string | null
   verge_redir_port?: number | null
   verge_redir_enabled?: boolean | null
   verge_tproxy_port?: number | null
   verge_tproxy_enabled?: boolean | null
   enable_tray_speed?: boolean | null
-}
-
-export type IconInfo = {
-  name: string
-  previous_t: string
-  current_t: string
-}
-
-export type InterfaceAddress =
-  | ({ V4: IpAddress } & { V6?: never })
-  | ({ V6: IpAddress } & { V4?: never })
-
-export type IpAddress = {
-  ip: string
 }
 
 export type JsonValue =
@@ -563,31 +462,7 @@ export type JsonValue =
   | JsonValue[]
   | { [key in string]: JsonValue }
 
-export type ListenerProbe = {
-  address: string
-  transports: ListenerTransport[]
-}
-
-export type ListenerProbeOutcome =
-  | { status: 'available' }
-  | { status: 'conflict'; port: number; transport: ListenerTransport }
-  | { status: 'invalid'; message: string }
-  | { status: 'indeterminate'; message: string }
-
 export type ListenerTransport = 'tcp' | 'udp'
-
-export type LocalBackupFile = {
-  filename: string
-  path: string
-  last_modified: string
-  content_length: number
-}
-
-export type NetworkInterfaceView = {
-  name: string
-  addr: InterfaceAddress[]
-  mac_addr: string | null
-}
 
 export type NoticeStatus =
   | 'info'
@@ -737,24 +612,6 @@ export type PrfOption_Serialize = {
 export type PrfSelected = {
   name?: string | null
   now?: string | null
-}
-
-export type ProfileCreate = ProfileCreate_Serialize | ProfileCreate_Deserialize
-
-export type ProfileCreate_Deserialize = {
-  type?: string | null
-  name?: string | null
-  desc?: string | null
-  url?: string | null
-  option?: PrfOption_Deserialize | null
-}
-
-export type ProfileCreate_Serialize = {
-  type: string | null
-  name: string | null
-  desc: string | null
-  url: string | null
-  option: PrfOption_Serialize | null
 }
 
 export type ProfileDnsSettings =
@@ -973,8 +830,6 @@ export type RunStateView = {
 
 export type RunningMode = 'Service' | 'Sidecar' | 'NotRunning'
 
-export type RuntimeLogs = { [key in string]: [string, string][] }
-
 export type SaveProxyPortsOutcome =
   | { status: 'saved' }
   | { status: 'conflict'; port: number; transport: ListenerTransport }
@@ -1002,11 +857,6 @@ export type SidecarFailureSnapshot = {
   detail: string | null
 }
 
-export type SystemInfo = {
-  system_name: string
-  system_version: string
-}
-
 export type SystemProxy = {
   enable: boolean
   server: string
@@ -1016,13 +866,6 @@ export type SystemProxy = {
 export type ToggleableProxyPort = {
   enabled: boolean
   port: number
-}
-
-export type UnlockItem = {
-  name: string
-  status: string
-  region: string | null
-  check_time: string | null
 }
 
 export type ValidationErrorKind =
@@ -1056,11 +899,6 @@ export type VergeEventPayloads = {
   'profile-update-completed': ProfileUpdatePayload
   'verge://run-state-changed': RunStateView
   'verge://pending-failures-changed': null
-}
-
-export type WebDavFile = {
-  href: string
-  last_modified: string
 }
 
 export type YamlMapping = { [key in string]: JsonValue }

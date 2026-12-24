@@ -8,27 +8,14 @@ use clash_verge_logging::{Type, logging};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ValidationNoticeTarget {
     Runtime,
-    Merge,
-    Script,
 }
 
-const fn notice_key(kind: ValidationErrorKind, target: ValidationNoticeTarget) -> NoticeStatus {
+const fn notice_key(kind: ValidationErrorKind, _target: ValidationNoticeTarget) -> NoticeStatus {
     match kind {
         ValidationErrorKind::FileMissing => NoticeStatus::ConfigValidateFileNotFound,
-        ValidationErrorKind::FileRead => match target {
-            ValidationNoticeTarget::Script => NoticeStatus::ConfigValidateScriptError,
-            _ => NoticeStatus::ConfigValidateYamlReadError,
-        },
-        ValidationErrorKind::YamlSyntax => match target {
-            ValidationNoticeTarget::Merge => NoticeStatus::ConfigValidateMergeSyntaxError,
-            ValidationNoticeTarget::Script => NoticeStatus::ConfigValidateScriptError,
-            ValidationNoticeTarget::Runtime => NoticeStatus::ConfigValidateYamlSyntaxError,
-        },
-        ValidationErrorKind::YamlMapping => match target {
-            ValidationNoticeTarget::Merge => NoticeStatus::ConfigValidateMergeMappingError,
-            ValidationNoticeTarget::Script => NoticeStatus::ConfigValidateScriptError,
-            ValidationNoticeTarget::Runtime => NoticeStatus::ConfigValidateYamlMappingError,
-        },
+        ValidationErrorKind::FileRead => NoticeStatus::ConfigValidateYamlReadError,
+        ValidationErrorKind::YamlSyntax => NoticeStatus::ConfigValidateYamlSyntaxError,
+        ValidationErrorKind::YamlMapping => NoticeStatus::ConfigValidateYamlMappingError,
         ValidationErrorKind::ScriptSyntax => NoticeStatus::ConfigValidateScriptSyntaxError,
         ValidationErrorKind::ScriptMissingMain => NoticeStatus::ConfigValidateScriptMissingMain,
         ValidationErrorKind::ProcessTerminated => NoticeStatus::ConfigValidateProcessTerminated,

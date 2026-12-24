@@ -1,14 +1,8 @@
-use super::{CmdResult, StringifyErr as _};
+use super::CmdResult;
 use crate::{
-    core::listener::{ListenerProbe, ListenerProbeOutcome, ProxyPortSettings, SaveProxyPortsOutcome},
+    core::listener::{ProxyPortSettings, SaveProxyPortsOutcome},
     feat,
 };
-
-#[tauri::command]
-#[specta::specta]
-pub async fn probe_listener(request: ListenerProbe) -> CmdResult<ListenerProbeOutcome> {
-    feat::probe_listener(request).await.stringify_err()
-}
 
 #[tauri::command]
 #[specta::specta]

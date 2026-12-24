@@ -5,16 +5,15 @@ use anyhow::Result;
 
 use crate::{
     config::Config,
+    core::lightweight::auto_lightweight_boot,
     core::{
         CoreManager, Timer,
         handle::Handle,
-        hotkey::Hotkey,
         logger,
         manager::CoreFailure,
         service::{SERVICE_MANAGER, ServiceManager},
         tray::Tray,
     },
-    core::{auto_backup::AutoBackupManager, lightweight::auto_lightweight_boot},
     feat,
     process::AsyncHandler,
     utils::{init, server, window_manager::WindowManager},
@@ -87,9 +86,7 @@ async fn resolve_setup() {
         core_init,
         init_tray(),
         init_timer(),
-        init_hotkey(),
         init_auto_lightweight_boot(),
-        init_auto_backup(),
         init_silent_updater(),
     );
 
@@ -154,17 +151,8 @@ async fn init_timer() {
     logging_error!(Type::Setup, Timer::global().init().await);
 }
 
-async fn init_hotkey() {
-    let skip_register_hotkeys = !Config::verge().await.latest_arc().enable_global_hotkey.unwrap_or(true);
-    logging_error!(Type::Setup, Hotkey::global().init(skip_register_hotkeys).await);
-}
-
 async fn init_auto_lightweight_boot() {
     logging_error!(Type::Setup, auto_lightweight_boot().await);
-}
-
-async fn init_auto_backup() {
-    logging_error!(Type::Setup, AutoBackupManager::global().init().await);
 }
 
 async fn init_silent_updater() {

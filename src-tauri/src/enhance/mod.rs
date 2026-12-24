@@ -1042,7 +1042,11 @@ fn known_outbounds(config: &Mapping) -> HashSet<std::string::String> {
 }
 
 /// Build one mihomo rule string from a user rule; `None` when invalid.
-fn user_rule_string(rule: &IBaizeUserRule, main_group: &str, known: &HashSet<std::string::String>) -> Option<std::string::String> {
+fn user_rule_string(
+    rule: &IBaizeUserRule,
+    main_group: &str,
+    known: &HashSet<std::string::String>,
+) -> Option<std::string::String> {
     let value = rule.value.trim();
     if value.is_empty() || value.contains(',') {
         return None;
@@ -1654,8 +1658,8 @@ mod authoritative_field_tests {
 mod tests {
     use super::{
         AuthoritativeFields, ChainItem, ChainType, Mapping, cleanup_proxy_groups, ensure_lan_bind_address,
-        remap_proxy_server_self_reference, process_global_items, process_profile_items,
-        rewrite_legacy_dns_listen, use_keys,
+        process_global_items, process_profile_items, remap_proxy_server_self_reference, rewrite_legacy_dns_listen,
+        use_keys,
     };
     use std::collections::HashMap;
 
@@ -1673,22 +1677,23 @@ mod tests {
         ] {
             let config = rewrite_legacy_dns_listen(mapping(&format!("dns: {{listen: '{input}'}}")));
             assert_eq!(
-                config.get("dns").and_then(|dns| dns.get("listen")).and_then(|v| v.as_str()),
+                config
+                    .get("dns")
+                    .and_then(|dns| dns.get("listen"))
+                    .and_then(|v| v.as_str()),
                 Some(expected),
                 "{input}"
             );
         }
     }
 
-#[test]
+    #[test]
     fn missing_or_empty_proxy_server_nameserver_is_left_alone() {
         // Upstream posture: follow the subscription, inject nothing.
         let missing = remap_proxy_server_self_reference(mapping("dns: {enable: true}"));
         assert!(missing["dns"].get("proxy-server-nameserver").is_none());
         assert!(missing.get("profile").is_none());
-        let empty = remap_proxy_server_self_reference(mapping(
-            "dns: {proxy-server-nameserver: []}",
-        ));
+        let empty = remap_proxy_server_self_reference(mapping("dns: {proxy-server-nameserver: []}"));
         assert_eq!(empty["dns"]["proxy-server-nameserver"], mapping("x: []")["x"]);
     }
 
@@ -1736,7 +1741,11 @@ mod tests {
             ),
         ] {
             let config = remap_proxy_server_self_reference(mapping(yaml));
-            assert_eq!(config["dns"]["proxy-server-nameserver"], mapping(expected)["x"], "{yaml}");
+            assert_eq!(
+                config["dns"]["proxy-server-nameserver"],
+                mapping(expected)["x"],
+                "{yaml}"
+            );
         }
     }
 
@@ -2293,11 +2302,7 @@ mod user_rule_tests {
         );
         assert_eq!(
             rule_strings(&config),
-            [
-                "DOMAIN-SUFFIX,example.com,DIRECT",
-                "DOMAIN,a.test,Main",
-                "MATCH,Main",
-            ]
+            ["DOMAIN-SUFFIX,example.com,DIRECT", "DOMAIN,a.test,Main", "MATCH,Main",]
         );
     }
 

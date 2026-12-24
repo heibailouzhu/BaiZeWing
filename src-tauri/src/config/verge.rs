@@ -1,6 +1,6 @@
 use crate::config::Config;
 use crate::{
-    config::{DEFAULT_PAC, deserialize_encrypted, serialize_encrypted},
+    config::DEFAULT_PAC,
     constants::network,
     utils::{dirs, help},
 };
@@ -121,8 +121,6 @@ pub struct IVerge {
     #[specta(type = Option<Vec<std::string::String>>)]
     pub hotkeys: Option<Vec<String>>,
 
-    pub enable_global_hotkey: Option<bool>,
-
     #[specta(type = Option<crate::ipc::JsonValue>)]
     pub home_cards: Option<serde_json::Value>,
 
@@ -148,13 +146,6 @@ pub struct IVerge {
     /// 0: 不清理; 1: 1天；2: 7天; 3: 30天; 4: 90天
     pub auto_log_clean: Option<i32>,
 
-    pub enable_auto_backup_schedule: Option<bool>,
-
-    /// Automatic backup interval in hours
-    pub auto_backup_interval_hours: Option<u64>,
-
-    pub auto_backup_on_change: Option<bool>,
-
     /// verge 的各种 port 用于覆盖 clash 的各种 port
     #[cfg(not(target_os = "windows"))]
     pub verge_redir_port: Option<u16>,
@@ -177,33 +168,6 @@ pub struct IVerge {
     pub verge_port: Option<u16>,
 
     pub verge_http_enabled: Option<bool>,
-
-    #[serde(
-        serialize_with = "serialize_encrypted",
-        deserialize_with = "deserialize_encrypted",
-        skip_serializing_if = "Option::is_none",
-        default
-    )]
-    #[specta(type = Option<std::string::String>)]
-    pub webdav_url: Option<String>,
-
-    #[serde(
-        serialize_with = "serialize_encrypted",
-        deserialize_with = "deserialize_encrypted",
-        skip_serializing_if = "Option::is_none",
-        default
-    )]
-    #[specta(type = Option<std::string::String>)]
-    pub webdav_username: Option<String>,
-
-    #[serde(
-        serialize_with = "serialize_encrypted",
-        deserialize_with = "deserialize_encrypted",
-        skip_serializing_if = "Option::is_none",
-        default
-    )]
-    #[specta(type = Option<std::string::String>)]
-    pub webdav_password: Option<String>,
 
     #[cfg(target_os = "macos")]
     pub enable_tray_speed: Option<bool>,
@@ -232,7 +196,6 @@ pub struct IVerge {
 
 /// One user rule. `policy` is `DIRECT`, `PROXY` (main proxy group), or a group name.
 #[derive(Default, Debug, Clone, Deserialize, Serialize, specta::Type)]
-#[serde(default)]
 pub struct IBaizeUserRule {
     #[specta(type = std::string::String)]
     pub uid: String,
@@ -475,17 +438,10 @@ impl IVerge {
             auto_check_update: Some(true),
             enable_builtin_enhanced: Some(true),
             auto_log_clean: Some(2), // 1: 1天, 2: 7天, 3: 30天, 4: 90天
-            enable_auto_backup_schedule: Some(false),
-            auto_backup_interval_hours: Some(24),
-            auto_backup_on_change: Some(true),
-            webdav_url: None,
-            webdav_username: None,
-            webdav_password: None,
             #[cfg(target_os = "macos")]
             enable_tray_speed: Some(false),
             tray_proxy_groups_display_mode: Some("default".into()),
             tray_inline_outbound_modes: Some(false),
-            enable_global_hotkey: Some(true),
             enable_auto_light_weight_mode: Some(false),
             auto_light_weight_minutes: Some(10),
             enable_dns_settings: Some(false),
@@ -565,7 +521,6 @@ impl IVerge {
         patch!(web_ui_list);
         patch!(clash_core);
         patch!(hotkeys);
-        patch!(enable_global_hotkey);
 
         patch!(auto_close_connection);
         patch!(auto_check_update);
@@ -577,13 +532,7 @@ impl IVerge {
         patch!(proxy_layout_column);
         patch!(test_list);
         patch!(auto_log_clean);
-        patch!(enable_auto_backup_schedule);
-        patch!(auto_backup_interval_hours);
-        patch!(auto_backup_on_change);
 
-        patch!(webdav_url);
-        patch!(webdav_username);
-        patch!(webdav_password);
         #[cfg(target_os = "macos")]
         patch!(enable_tray_speed);
         patch!(tray_proxy_groups_display_mode);

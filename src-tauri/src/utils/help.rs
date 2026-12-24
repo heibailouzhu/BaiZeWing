@@ -1,5 +1,5 @@
 use crate::core::notify::NoticeStatus;
-use crate::{config::with_encryption, process::AsyncHandler};
+use crate::process::AsyncHandler;
 use anyhow::{Context as _, Result, anyhow, bail};
 use clash_verge_logging::{Type, logging};
 use nanoid::nanoid;
@@ -21,9 +21,7 @@ pub async fn read_yaml<T: DeserializeOwned>(path: &Path) -> Result<T> {
         .await
         .with_context(|| format!("failed to read YAML file {}", path.display()))?;
 
-    with_encryption(|| async { serde_yaml_ng::from_str::<T>(&yaml_str) })
-        .await
-        .with_context(|| format!("failed to parse YAML file {}", path.display()))
+    serde_yaml_ng::from_str::<T>(&yaml_str).with_context(|| format!("failed to parse YAML file {}", path.display()))
 }
 
 pub async fn read_mapping(path: &Path) -> Result<Mapping> {
@@ -67,7 +65,7 @@ fn parse_mapping(yaml_str: String, path: PathBuf) -> Result<Mapping> {
 }
 
 pub async fn save_yaml<T: Serialize + Sync>(path: &Path, data: &T, prefix: Option<&str>) -> Result<()> {
-    let data_str = with_encryption(|| async { serde_yaml_ng::to_string(data) }).await?;
+    let data_str = serde_yaml_ng::to_string(data)?;
 
     let yaml_str = match prefix {
         Some(prefix) => format!("{prefix}\n\n{data_str}"),
@@ -77,7 +75,7 @@ pub async fn save_yaml<T: Serialize + Sync>(path: &Path, data: &T, prefix: Optio
     save_yaml_str(path, &yaml_str).await
 }
 
-/// Atomic replace with pre-serialized content; the payload must not need the encryption scope.
+/// Atomic replace with pre-serialized content.
 pub async fn save_yaml_str(path: &Path, yaml_str: &str) -> Result<()> {
     let (temporary, file) = loop {
         let temporary = path.with_extension(format!("tmp-{}-{}", std::process::id(), nanoid!()));

@@ -263,8 +263,7 @@ pub async fn migrate_profile_update_intervals() -> Result<()> {
             if profiles.items.is_none() {
                 anyhow::bail!("profiles.yaml was not loaded; skipping interval migration");
             }
-            let changed = profiles.raise_short_update_intervals(min)
-                + profiles.ensure_default_auto_update(default);
+            let changed = profiles.raise_short_update_intervals(min) + profiles.ensure_default_auto_update(default);
             if changed > 0 {
                 profiles.save_file().await?;
             }

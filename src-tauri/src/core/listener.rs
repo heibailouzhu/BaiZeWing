@@ -54,7 +54,8 @@ pub struct ToggleableProxyPort {
     pub port: u16,
 }
 
-#[derive(Debug, Deserialize, specta::Type)]
+#[cfg(test)]
+#[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ListenerProbe {
     pub address: String,
@@ -158,6 +159,7 @@ impl BindClaim {
     }
 }
 
+#[cfg(test)]
 pub(crate) fn probe_listener(request: &ListenerProbe) -> ListenerProbeOutcome {
     let (addresses, port) = match parse_listener_address(&request.address) {
         Ok(address) => address,
@@ -277,6 +279,7 @@ fn proxy_bind_addresses(config: &Mapping) -> Result<Vec<IpAddr>> {
     ])
 }
 
+#[cfg(test)]
 fn parse_listener_address(address: &str) -> Result<(Vec<IpAddr>, u16)> {
     let address = address.trim();
     if let Ok(socket) = SocketAddr::from_str(address) {

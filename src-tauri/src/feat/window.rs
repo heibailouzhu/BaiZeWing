@@ -1,9 +1,7 @@
 use crate::config::Config;
-use crate::core::lightweight;
 use crate::core::notify::NoticeStatus;
 use crate::core::{CoreManager, handle};
 use crate::utils;
-use crate::utils::window_manager::WindowManager;
 use anyhow::{Context as _, anyhow};
 use clash_verge_logging::{Type, logging};
 use parking_lot::Mutex;
@@ -118,16 +116,6 @@ async fn restore_dns_after_core_stop() -> bool {
     }
     #[cfg(not(target_os = "macos"))]
     true
-}
-
-pub async fn open_or_close_dashboard() {
-    if lightweight::is_in_lightweight_mode() {
-        let _ = lightweight::exit_lightweight_mode().await;
-        return;
-    }
-
-    let result = WindowManager::toggle_main_window().await;
-    logging!(info, Type::Window, "Window toggle result: {result:?}");
 }
 
 pub async fn quit() -> clash_verge_signal::ShutdownOutcome {

@@ -1,5 +1,4 @@
 use super::{CmdResult, CommandFailure, WithErrorCode as _, proxy_aware_coded_error, proxy_aware_error};
-use crate::core::notify::NoticeStatus;
 use crate::feat;
 use crate::utils::{dirs, yaml_emitter};
 use crate::{
@@ -14,12 +13,6 @@ use crate::{
 use clash_verge_logging::{Type, logging, logging_error};
 use smartstring::alias::String;
 use tokio::fs;
-
-#[tauri::command]
-#[specta::specta]
-pub async fn copy_clash_env() -> CmdResult {
-    feat::copy_clash_env().await.stringify_err()
-}
 
 #[tauri::command]
 #[specta::specta]
@@ -53,40 +46,6 @@ pub async fn get_clash_mode() -> CmdResult<Option<std::string::String>> {
 
 #[tauri::command]
 #[specta::specta]
-pub async fn change_clash_core(clash_core: std::string::String) -> CmdResult<Option<CommandFailure>> {
-    let clash_core: String = clash_core.into();
-    logging!(info, Type::Config, "changing core to {clash_core}");
-
-    match CoreManager::global().change_core(&clash_core).await {
-        Ok(_) => {
-            logging_error!(Type::Core, profiles_save_file_safe().await);
-
-            match CoreManager::global().restart_core().await {
-                Ok(_) => {
-                    handle::Handle::notice(NoticeStatus::ConfigCoreChangeSuccess, clash_core.as_str());
-                    handle::Handle::refresh_clash();
-                    Ok(None)
-                }
-                Err(err) => {
-                    let failed = err.context("core changed but failed to restart");
-                    let error_msg: String = format!("{failed:#}").into();
-                    handle::Handle::notice(NoticeStatus::ConfigCoreChangeError, error_msg.as_str());
-                    logging!(error, Type::Core, "core changed but failed to restart: {error_msg}");
-                    Ok(Some(proxy_aware_coded_error(&failed, "CORE_CHANGE_FAILED")))
-                }
-            }
-        }
-        Err(err) => {
-            let error_msg: String = format!("{err:#}").into();
-            logging!(error, Type::Core, "failed to change core: {error_msg}");
-            handle::Handle::notice(NoticeStatus::ConfigCoreChangeError, error_msg.as_str());
-            Ok(Some(proxy_aware_coded_error(&err, "CORE_CHANGE_FAILED")))
-        }
-    }
-}
-
-#[tauri::command]
-#[specta::specta]
 pub async fn restart_core() -> CmdResult {
     logging_error!(Type::Core, profiles_save_file_safe().await);
     let result = CoreManager::global()
@@ -97,31 +56,6 @@ pub async fn restart_core() -> CmdResult {
         handle::Handle::refresh_clash();
     }
     result
-}
-
-/// Replaces the managed core binary atomically instead of letting mihomo overwrite itself.
-#[tauri::command]
-#[specta::specta]
-pub async fn upgrade_clash_core(force: bool) -> CmdResult<feat::CoreUpgradeReport> {
-    let report = feat::upgrade_core(force).await.with_error_code("CORE_UPGRADE_FAILED")?;
-    if report.upgraded {
-        handle::Handle::refresh_clash();
-    }
-    Ok(report)
-}
-
-#[tauri::command]
-#[specta::specta]
-pub async fn test_delay(url: std::string::String) -> CmdResult<u32> {
-    let url: String = url.into();
-    let result = match feat::test_delay(url).await {
-        Ok(delay) => delay,
-        Err(e) => {
-            logging!(error, Type::Cmd, "get clash delay failed: {e:#}");
-            10000u32
-        }
-    };
-    Ok(result)
 }
 
 #[tauri::command]

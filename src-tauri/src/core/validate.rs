@@ -17,8 +17,6 @@ use crate::singleton;
 use crate::utils::{dirs, help};
 use clash_verge_logging::{Type, logging};
 
-const SYNTAX_CHECK_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
-
 static LAST_VALIDATED: LazyLock<parking_lot::Mutex<Option<u64>>> = LazyLock::new(|| parking_lot::Mutex::new(None));
 
 async fn validation_fingerprint(yaml: &str) -> u64 {
@@ -264,43 +262,15 @@ impl CoreConfigValidator {
         let has_main =
             content.contains("function main") || content.contains("const main") || content.contains("let main");
 
-        // Boa parsing is pure CPU; keep it off the async worker, with a timeout.
-        let syntax = crate::process::AsyncHandler::spawn_blocking(move || {
-            use boa_engine::{Context, Source};
-
-            let mut context = Context::default();
-            let _ = context.eval(Source::from_bytes(
-                "var console = Object.freeze({log(...data){},info(...data){},error(...data){},debug(...data){}});",
-            ));
-            context
-                .eval(Source::from_bytes(&content))
-                .map(|_| ())
-                .map_err(|err| err.to_string())
-        });
-        let result = match tokio::time::timeout(SYNTAX_CHECK_TIMEOUT, syntax).await {
-            Ok(Ok(evaluated)) => evaluated,
-            Ok(Err(join_err)) => Err(format!("syntax check task failed: {join_err}")),
-            Err(_) => Err("syntax check timed out".to_owned()),
-        };
-
-        match result {
-            Ok(()) => {
-                logging!(debug, Type::Validate, "脚本语法验证通过: {}", path);
-
-                if !has_main {
-                    let error_msg = "Script must contain a main function";
-                    logging!(warn, Type::Validate, "脚本缺少main函数: {}", path);
-                    return Ok(ValidationOutcome::invalid_from_message(error_msg));
-                }
-
-                Ok(ValidationOutcome::Valid)
-            }
-            Err(err) => {
-                let error_msg: String = format!("Script syntax error: {err}").into();
-                logging!(warn, Type::Validate, "Script syntax error in {path}: {err}");
-                Ok(ValidationOutcome::invalid_from_message(error_msg))
-            }
+        // Script execution was removed; only the main-function shape is
+        // still checked so stored script slots keep validating.
+        if !has_main {
+            let error_msg = "Script must contain a main function";
+            logging!(warn, Type::Validate, "脚本缺少main函数: {}", path);
+            return Ok(ValidationOutcome::invalid_from_message(error_msg));
         }
+
+        Ok(ValidationOutcome::Valid)
     }
 
     pub async fn validate_config_file_outcome(

@@ -6,10 +6,9 @@ use crate::{
     utils::dirs,
 };
 use smartstring::alias::String;
-use tauri::{AppHandle, Manager as _, ipc::Channel};
+use tauri::{AppHandle, ipc::Channel};
 
-#[tauri::command]
-#[specta::specta]
+/// Tray menu entry; no longer exposed as an IPC command.
 pub async fn open_app_dir() -> CmdResult<()> {
     let app_dir = dirs::app_home_dir().stringify_err()?;
     open::that(app_dir).stringify_err()
@@ -28,24 +27,6 @@ pub async fn open_core_dir() -> CmdResult<()> {
 pub async fn open_logs_dir() -> CmdResult<()> {
     let log_dir = dirs::app_logs_dir().stringify_err()?;
     open::that(log_dir).stringify_err()
-}
-
-#[tauri::command]
-#[specta::specta]
-pub fn open_devtools(app_handle: AppHandle) {
-    if let Some(window) = app_handle.get_webview_window("main") {
-        if !window.is_devtools_open() {
-            window.open_devtools();
-        } else {
-            window.close_devtools();
-        }
-    }
-}
-
-#[tauri::command]
-#[specta::specta]
-pub async fn exit_app() {
-    feat::quit().await;
 }
 
 #[tauri::command]
@@ -75,29 +56,4 @@ pub async fn install_update(
 #[specta::specta]
 pub fn cancel_update_download() {
     SilentUpdater::global().cancel_download();
-}
-
-#[tauri::command]
-#[specta::specta]
-pub fn get_app_dir() -> CmdResult<std::string::String> {
-    let app_home_dir = dirs::app_home_dir().stringify_err()?.to_string_lossy().into();
-    Ok(app_home_dir)
-}
-
-#[tauri::command]
-#[specta::specta]
-pub async fn download_icon_cache(
-    url: std::string::String,
-    name: std::string::String,
-) -> CmdResult<std::string::String> {
-    let url: String = url.into();
-    let name: String = name.into();
-    feat::download_icon_cache(url, name).await.map(Into::into)
-}
-
-#[tauri::command]
-#[specta::specta]
-pub async fn copy_icon_file(path: std::string::String, icon_info: feat::IconInfo) -> CmdResult<std::string::String> {
-    let path: String = path.into();
-    feat::copy_icon_file(path, icon_info).await.map(Into::into)
 }

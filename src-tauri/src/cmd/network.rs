@@ -2,9 +2,7 @@ use super::CmdResult;
 use crate::cmd::StringifyErr as _;
 use crate::core::{proxy_control, sysopt::Sysopt};
 
-use gethostname::gethostname;
 use sysproxy::{Autoproxy, Sysproxy};
-use tauri_plugin_clash_verge_sysinfo;
 
 #[tauri::command]
 #[specta::specta]
@@ -46,43 +44,6 @@ pub async fn get_auto_proxy() -> CmdResult<AutoProxy> {
 #[specta::specta]
 pub fn get_embedded_server_port() -> CmdResult<u16> {
     crate::utils::server::embedded_server_port().stringify_err()
-}
-
-#[tauri::command]
-#[specta::specta]
-pub fn get_system_hostname() -> String {
-    match gethostname().into_string() {
-        Ok(name) => name,
-        Err(os_string) => {
-            let fallback = format!("{os_string:?}");
-            fallback.trim_matches('"').to_string()
-        }
-    }
-}
-
-#[tauri::command]
-#[specta::specta]
-pub fn get_network_interfaces() -> Vec<String> {
-    tauri_plugin_clash_verge_sysinfo::list_network_interfaces()
-}
-
-#[tauri::command]
-#[specta::specta]
-pub fn get_network_interfaces_info() -> CmdResult<Vec<crate::ipc::NetworkInterfaceView>> {
-    use network_interface::{NetworkInterface, NetworkInterfaceConfig as _};
-
-    let names = get_network_interfaces();
-    let interfaces = NetworkInterface::show().stringify_err()?;
-
-    let mut result = Vec::new();
-
-    for interface in interfaces {
-        if names.contains(&interface.name) {
-            result.push(interface.into());
-        }
-    }
-
-    Ok(result)
 }
 
 #[derive(serde::Serialize, specta::Type)]

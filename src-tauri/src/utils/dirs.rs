@@ -147,24 +147,6 @@ pub fn path_to_str(path: &Path) -> Result<&str> {
         .ok_or_else(|| anyhow::anyhow!("failed to get path from {:?}", path))
 }
 
-pub fn get_encryption_key() -> Result<Vec<u8>> {
-    let app_dir = app_home_dir()?;
-    let key_path = app_dir.join(".encryption_key");
-
-    if key_path.exists() {
-        fs::read(&key_path).map_err(|e| anyhow::anyhow!("Failed to read encryption key: {}", e))
-    } else {
-        let mut key = vec![0u8; 32];
-        getrandom::fill(&mut key)?;
-
-        if let Some(parent) = key_path.parent() {
-            fs::create_dir_all(parent).map_err(|e| anyhow::anyhow!("Failed to create key directory: {}", e))?;
-        }
-        fs::write(&key_path, &key).map_err(|e| anyhow::anyhow!("Failed to save encryption key: {}", e))?;
-        Ok(key)
-    }
-}
-
 pub fn ipc_path() -> Result<PathBuf> {
     Ok(PathBuf::from(clash_verge_service_ipc::mihomo_ipc_path(
         &crate::core::owner_identity::current_owner_identity()?,

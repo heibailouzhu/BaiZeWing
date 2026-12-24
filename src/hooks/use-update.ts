@@ -37,9 +37,9 @@ export const useUpdate = (enabled: boolean = true) => {
     enabled: shouldCheck,
     retry: 2,
     staleTime: 60 * 60 * 1000,
-    refetchInterval: 6 * 60 * 60 * 1000,
+    refetchInterval: 60 * 60 * 1000,
     refetchIntervalInBackground: false,
-    refetchOnWindowFocus: false,
+    refetchOnWindowFocus: true,
   })
 
   const checkUpdate = async () => {

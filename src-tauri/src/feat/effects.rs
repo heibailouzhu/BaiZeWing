@@ -9,7 +9,6 @@ pub(super) enum Effect {
     Autostart,
     Language,
     SystemProxy,
-    Hotkey,
     TrayMenu,
     TrayIcon,
     TrayTooltip,
@@ -86,8 +85,7 @@ verge_registry! {
     theme_setting => NoEffect;
     web_ui_list => NoEffect;
     clash_core => NoEffect;
-    hotkeys => [Hotkey, TrayMenu];
-    enable_global_hotkey => NoEffect;
+    hotkeys => [TrayMenu];
     home_cards => NoEffect;
     auto_close_connection => NoEffect;
     auto_check_update => NoEffect;
@@ -99,9 +97,6 @@ verge_registry! {
     proxy_layout_column => NoEffect;
     test_list => NoEffect;
     auto_log_clean => NoEffect;
-    enable_auto_backup_schedule => NoEffect;
-    auto_backup_interval_hours => NoEffect;
-    auto_backup_on_change => NoEffect;
     #[cfg(not(target_os = "windows"))]
     verge_redir_port => [RestartCore];
     #[cfg(not(target_os = "windows"))]
@@ -115,9 +110,6 @@ verge_registry! {
     verge_socks_enabled => [RestartCore];
     verge_port => [RestartCore];
     verge_http_enabled => [RestartCore];
-    webdav_url => NoEffect;
-    webdav_username => NoEffect;
-    webdav_password => NoEffect;
     #[cfg(target_os = "macos")]
     enable_tray_speed => [TrayIcon];
     tray_proxy_groups_display_mode => [TrayMenu];
@@ -185,7 +177,7 @@ mod tests {
             ),
             (
                 verge_patch(|p| p.hotkeys = Some(vec!["CmdOrCtrl+K".into()])),
-                &[Effect::Hotkey, Effect::TrayMenu],
+                &[Effect::TrayMenu],
             ),
             (
                 verge_patch(|p| p.enable_system_proxy = Some(true)),

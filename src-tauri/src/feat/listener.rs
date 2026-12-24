@@ -6,10 +6,7 @@ use crate::{
     },
     core::{
         CoreManager,
-        listener::{
-            ListenerProbe, ListenerProbeOutcome, ProxyPortSettings, SaveProxyPortsOutcome,
-            probe_listener as probe_listener_sync, probe_proxy_port_change,
-        },
+        listener::{ListenerProbeOutcome, ProxyPortSettings, SaveProxyPortsOutcome, probe_proxy_port_change},
         manager::RunningMode,
         proxy_control::rollback_failure,
         validate::CoreConfigValidator,
@@ -20,12 +17,6 @@ use anyhow::{Context as _, Result, anyhow, bail};
 use clash_verge_draft::DraftTransaction;
 use clash_verge_logging::{Type, logging};
 use scopeguard::{ScopeGuard, defer, guard};
-
-pub async fn probe_listener(request: ListenerProbe) -> Result<ListenerProbeOutcome> {
-    AsyncHandler::spawn_blocking(move || probe_listener_sync(&request))
-        .await
-        .context("listener probe task failed")
-}
 
 #[allow(clippy::cognitive_complexity)]
 pub async fn save_proxy_ports(settings: ProxyPortSettings) -> Result<SaveProxyPortsOutcome> {

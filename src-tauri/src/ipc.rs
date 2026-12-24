@@ -4,24 +4,17 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
     tauri_specta::Builder::new()
         .types(&platform_types())
         .commands(tauri_specta::collect_commands![
-            tauri_plugin_clash_verge_sysinfo::commands::get_system_info,
             tauri_plugin_clash_verge_sysinfo::commands::get_app_uptime,
-            tauri_plugin_clash_verge_sysinfo::commands::export_diagnostic_info::<tauri::Wry>,
-            cmd::probe_listener,
             cmd::save_proxy_ports,
             cmd::get_sys_proxy,
             cmd::get_auto_proxy,
             cmd::get_embedded_server_port,
-            cmd::open_app_dir,
             cmd::open_logs_dir,
             cmd::open_core_dir,
-            cmd::get_network_interfaces,
-            cmd::get_system_hostname,
             cmd::restart_app,
             cmd::install_update,
             cmd::cancel_update_download,
             cmd::restart_core,
-            cmd::upgrade_clash_core,
             cmd::get_runtime_state,
             cmd::get_pending_failures,
             cmd::get_sidecar_failure,
@@ -36,15 +29,10 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             cmd::patch_clash_config,
             cmd::patch_clash_mode,
             cmd::get_clash_mode,
-            cmd::change_clash_core,
             cmd::get_runtime_config,
             cmd::get_proxy_view,
-            cmd::get_runtime_yaml,
-            cmd::get_runtime_logs,
             cmd::get_runtime_proxy_chain_config,
             cmd::update_proxy_chain_config_in_runtime,
-            cmd::invoke_uwp_tool,
-            cmd::copy_clash_env,
             cmd::sync_tray_proxy_selection,
             cmd::record_selected_node,
             cmd::forget_selected_node,
@@ -62,40 +50,13 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             cmd::get_clash_logs,
             cmd::get_verge_config,
             cmd::patch_verge_config,
-            cmd::test_delay,
-            cmd::get_app_dir,
-            cmd::copy_icon_file,
-            cmd::download_icon_cache,
-            cmd::open_devtools,
-            cmd::exit_app,
-            cmd::get_network_interfaces_info,
             cmd::get_profiles,
             cmd::enhance_profiles,
             cmd::patch_profiles_config,
-            cmd::view_profile,
             cmd::patch_profile,
-            cmd::create_profile,
             cmd::import_profile,
-            cmd::reorder_profile,
             cmd::update_profile,
             cmd::delete_profile,
-            cmd::read_profile_file,
-            cmd::save_profile_file,
-            cmd::get_next_update_time,
-            cmd::create_local_backup,
-            cmd::list_local_backup,
-            cmd::delete_local_backup,
-            cmd::restore_local_backup,
-            cmd::import_local_backup,
-            cmd::export_local_backup,
-            cmd::create_webdav_backup,
-            cmd::save_webdav_config,
-            cmd::list_webdav_backup,
-            cmd::delete_webdav_backup,
-            cmd::restore_webdav_backup,
-            cmd::get_unlock_items,
-            cmd::check_media_unlock,
-            cmd::check_media_unlock_item,
         ])
         .error_handling(tauri_specta::ErrorHandlingMode::Throw)
         .dangerously_cast_bigints_to_number()
@@ -110,61 +71,6 @@ pub struct YamlMapping(#[specta(type = std::collections::HashMap<String, JsonVal
 #[derive(serde::Serialize, serde::Deserialize, specta::Type)]
 #[serde(transparent)]
 pub struct YamlValue(#[specta(type = JsonValue)] pub serde_yaml_ng::Value);
-
-#[derive(serde::Serialize, specta::Type)]
-pub struct WebDavFile {
-    pub href: String,
-    #[specta(type = String)]
-    pub last_modified: chrono::DateTime<chrono::Utc>,
-}
-
-impl From<reqwest_dav::list_cmd::ListFile> for WebDavFile {
-    fn from(file: reqwest_dav::list_cmd::ListFile) -> Self {
-        Self {
-            href: file.href,
-            last_modified: file.last_modified,
-        }
-    }
-}
-
-#[derive(serde::Serialize, specta::Type)]
-pub struct NetworkInterfaceView {
-    pub name: String,
-    pub addr: Vec<InterfaceAddress>,
-    pub mac_addr: Option<String>,
-}
-
-#[derive(serde::Serialize, serde::Deserialize, specta::Type)]
-pub enum InterfaceAddress {
-    V4(IpAddress),
-    V6(IpAddress),
-}
-
-#[derive(serde::Serialize, serde::Deserialize, specta::Type)]
-pub struct IpAddress {
-    pub ip: String,
-}
-
-impl From<network_interface::NetworkInterface> for NetworkInterfaceView {
-    fn from(interface: network_interface::NetworkInterface) -> Self {
-        Self {
-            name: interface.name,
-            addr: interface
-                .addr
-                .into_iter()
-                .map(|address| match address {
-                    network_interface::Addr::V4(address) => InterfaceAddress::V4(IpAddress {
-                        ip: address.ip.to_string(),
-                    }),
-                    network_interface::Addr::V6(address) => InterfaceAddress::V6(IpAddress {
-                        ip: address.ip.to_string(),
-                    }),
-                })
-                .collect(),
-            mac_addr: interface.mac_addr,
-        }
-    }
-}
 
 #[derive(serde::Serialize, serde::Deserialize, specta::Type)]
 pub struct DelayHistory {
