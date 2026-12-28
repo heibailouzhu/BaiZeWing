@@ -134,6 +134,21 @@
     "searchNodes": "Search nodes…",
     "clearSearch": "Clear",
     "noMatch": "No nodes match \"{{keyword}}\"",
-    "localPort": "Local port"
+    "localPort": "Local port",
+    "follow": "Follow",
+    "followWith": "Following {{group}} · {{leaf}}",
+    "autoWith": "Auto · {{node}}",
+    "fixed": "Fixed",
+    "fixedWith": "Fixed · {{node}}",
+    "autoAssign": "Auto-assigned, cannot select manually",
+    "memberCount": "{{count}} members",
+    "detachTitle": "Stop following?",
+    "detachBody": "{{group}} will stop following {{followTarget}} and stay on {{node}}. Changing nodes in {{followTarget}} will no longer affect {{group}}.",
+    "legacyTitle": "These groups do not follow their main group",
+    "legacyDesc": "These groups are pinned to a specific node instead of following their main group. Restore following to let node changes in the main group apply to them, or keep them pinned; either way you will not be asked again.",
+    "legacyCurrent": "{{group}} is pinned to {{node}}",
+    "legacyRestore": "Restore following {{followTarget}}",
+    "legacyKeep": "Keep pinned",
+    "legacyLater": "Decide later"
   }
 }

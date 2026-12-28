@@ -562,11 +562,26 @@ export interface TranslationResources {
     }
     proxies: {
       baize: {
+        autoAssign: string
+        autoWith: string
         clearSearch: string
         clickToTest: string
+        detachBody: string
+        detachTitle: string
         directNoNodes: string
+        fixed: string
+        fixedWith: string
+        follow: string
+        followWith: string
+        legacyCurrent: string
+        legacyDesc: string
+        legacyKeep: string
+        legacyLater: string
+        legacyRestore: string
+        legacyTitle: string
         loading: string
         localPort: string
+        memberCount: string
         nodes: string
         noMatch: string
         noNodesLink: string

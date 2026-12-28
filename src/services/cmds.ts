@@ -12,6 +12,8 @@ import type {
   ProxyViewV1_Serialize as ProxyViewV1,
   ProfileSelection,
   ProfilePatch,
+  LegacySelectionDecision,
+  SelectionIntent,
 } from './bindings'
 
 export type {
@@ -126,9 +128,26 @@ export async function syncTrayProxySelection() {
   return commands.syncTrayProxySelection()
 }
 
+export type { LegacySelectionDecision, LegacySelectionReview, SelectionIntent } from './bindings'
+
 /** Sends one selection pair so the backend can merge against current profile state. */
-export async function recordSelectedNode(groupName: string, node: string) {
-  return commands.recordSelectedNode(groupName, node)
+export async function recordSelectedNode(
+  groupName: string,
+  node: string,
+  intent: SelectionIntent,
+) {
+  return commands.recordSelectedNode(groupName, node, intent)
+}
+
+export async function getLegacySelectionReview() {
+  return commands.getLegacySelectionReview()
+}
+
+export async function applyLegacySelectionReview(
+  profileUid: string,
+  decisions: LegacySelectionDecision[],
+) {
+  return commands.applyLegacySelectionReview(profileUid, decisions)
 }
 
 export async function forgetSelectedNode(groupName: string) {

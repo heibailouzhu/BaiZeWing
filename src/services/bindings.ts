@@ -55,10 +55,27 @@ export const commands = {
   syncTrayProxySelection: () =>
     __TAURI_INVOKE<null>('sync_tray_proxy_selection'),
   /**  Merges one selection pair into fresh backend state to avoid stale-list overwrites. */
-  recordSelectedNode: (groupName: string, node: string) =>
-    __TAURI_INVOKE<null>('record_selected_node', { groupName, node }),
+  recordSelectedNode: (
+    groupName: string,
+    node: string,
+    intent: SelectionIntent,
+  ) =>
+    __TAURI_INVOKE<null>('record_selected_node', { groupName, node, intent }),
   forgetSelectedNode: (groupName: string) =>
     __TAURI_INVOKE<null>('forget_selected_node', { groupName }),
+  getLegacySelectionReview: () =>
+    __TAURI_INVOKE<{
+      profileUid: string
+      items: LegacySelectionItem[]
+    } | null>('get_legacy_selection_review'),
+  applyLegacySelectionReview: (
+    profileUid: string,
+    decisions: LegacySelectionDecision[],
+  ) =>
+    __TAURI_INVOKE<null>('apply_legacy_selection_review', {
+      profileUid,
+      decisions,
+    }),
   saveDnsConfig: (dnsConfig: YamlMapping) =>
     __TAURI_INVOKE<null>('save_dns_config', { dnsConfig }),
   applyDnsConfig: (apply: boolean) =>
@@ -462,6 +479,27 @@ export type JsonValue =
   | JsonValue[]
   | { [key in string]: JsonValue }
 
+export type LegacySelectionDecision = {
+  group: string
+  restoreFollow: boolean
+}
+
+/**
+ *  One legacy record the user is asked about: the group is pinned to `node`
+ *  but contains a referenced group it could follow instead.
+ */
+export type LegacySelectionItem = {
+  group: string
+  node: string
+  followTarget: string
+}
+
+/**  Legacy records of one profile awaiting a one-time follow-or-pin decision. */
+export type LegacySelectionReview = {
+  profileUid: string
+  items: LegacySelectionItem[]
+}
+
 export type ListenerTransport = 'tcp' | 'udp'
 
 export type NoticeStatus =
@@ -543,7 +581,7 @@ export type PrfItem_Deserialize = {
   file?: string | null
   desc?: string | null
   url?: string | null
-  selected?: PrfSelected[] | null
+  selected?: PrfSelected_Deserialize[] | null
   latency_test_urls?: { [key in string]: string } | null
   extra?: PrfExtra | null
   updated?: number | null
@@ -559,7 +597,7 @@ export type PrfItem_Serialize = {
   file: string | null
   desc?: string | null
   url?: string | null
-  selected?: PrfSelected[] | null
+  selected?: PrfSelected_Serialize[] | null
   latency_test_urls?: { [key in string]: string } | null
   extra?: PrfExtra | null
   updated: number | null
@@ -609,9 +647,18 @@ export type PrfOption_Serialize = {
   groups: string | null
 }
 
-export type PrfSelected = {
+export type PrfSelected = PrfSelected_Serialize | PrfSelected_Deserialize
+
+export type PrfSelected_Deserialize = {
   name?: string | null
   now?: string | null
+  intent?: SelectionIntent | null
+}
+
+export type PrfSelected_Serialize = {
+  name: string | null
+  now: string | null
+  intent?: SelectionIntent | null
 }
 
 export type ProfileDnsSettings =
@@ -636,7 +683,7 @@ export type ProfilePatch_Deserialize = {
   desc?: string | null
   file?: string | null
   url?: string | null
-  selected?: PrfSelected[] | null
+  selected?: PrfSelected_Deserialize[] | null
   latency_test_urls?: { [key in string]: string } | null
   extra?: PrfExtra | null
   updated?: number | null
@@ -649,7 +696,7 @@ export type ProfilePatch_Serialize = {
   desc: string | null
   file: string | null
   url: string | null
-  selected: PrfSelected[] | null
+  selected: PrfSelected_Serialize[] | null
   latency_test_urls: { [key in string]: string } | null
   extra: PrfExtra | null
   updated: number | null
@@ -833,6 +880,12 @@ export type RunningMode = 'Service' | 'Sidecar' | 'NotRunning'
 export type SaveProxyPortsOutcome =
   | { status: 'saved' }
   | { status: 'conflict'; port: number; transport: ListenerTransport }
+
+/**
+ *  Why a selection record points where it does: following a referenced group,
+ *  pinned to a concrete node, or fixing an auto (url-test/fallback) group.
+ */
+export type SelectionIntent = 'follow' | 'pin' | 'fixed'
 
 /**  Why the Service was unavailable when the core fell back to Sidecar. */
 export type ServiceFallbackNotice =

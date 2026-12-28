@@ -134,6 +134,21 @@
     "searchNodes": "搜索节点…",
     "clearSearch": "清空",
     "noMatch": "没有匹配「{{keyword}}」的节点",
-    "localPort": "本地端口"
+    "localPort": "本地端口",
+    "follow": "跟随",
+    "followWith": "跟随 {{group}} · {{leaf}}",
+    "autoWith": "自动 · {{node}}",
+    "fixed": "已固定",
+    "fixedWith": "已固定 · {{node}}",
+    "autoAssign": "自动分配，不可手动选择",
+    "memberCount": "{{count}} 个成员",
+    "detachTitle": "脱离跟随？",
+    "detachBody": "{{group}} 将脱离跟随 {{followTarget}}，固定使用 {{node}}。之后在 {{followTarget}} 换节点不再影响 {{group}}。",
+    "legacyTitle": "以下组未跟随主组",
+    "legacyDesc": "这些组当前固定使用具体节点，不跟随主组。勾选恢复跟随后，在主组换节点会同步影响它们；保持固定则维持现状，之后不再询问。",
+    "legacyCurrent": "{{group}} 当前固定使用 {{node}}",
+    "legacyRestore": "恢复跟随 {{followTarget}}",
+    "legacyKeep": "保持固定",
+    "legacyLater": "稍后再说"
   }
 }

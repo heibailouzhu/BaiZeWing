@@ -1,7 +1,10 @@
 use super::CmdResult;
 use crate::{
     cmd::StringifyErr as _,
-    config::Config,
+    config::{
+        Config, SelectionIntent,
+        profiles::{LegacySelectionDecision, LegacySelectionReview},
+    },
     core::{
         handle::Handle,
         proxy_view::{GroupScope, ProxyViewBuilder, ProxyViewInput, ProxyViewV1},
@@ -19,8 +22,25 @@ use std::{
 /// Merges one selection pair into fresh backend state to avoid stale-list overwrites.
 #[tauri::command]
 #[specta::specta]
-pub async fn record_selected_node(group_name: String, node: String) -> CmdResult<()> {
-    crate::config::profiles::record_selected_node(&group_name, &node)
+pub async fn record_selected_node(group_name: String, node: String, intent: SelectionIntent) -> CmdResult<()> {
+    crate::config::profiles::record_selected_node(&group_name, &node, intent)
+        .await
+        .stringify_err()
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn get_legacy_selection_review() -> CmdResult<Option<LegacySelectionReview>> {
+    crate::config::profiles::legacy_selection_review().await.stringify_err()
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn apply_legacy_selection_review(
+    profile_uid: String,
+    decisions: Vec<LegacySelectionDecision>,
+) -> CmdResult<()> {
+    crate::config::profiles::apply_legacy_selection_review(&profile_uid, decisions)
         .await
         .stringify_err()
 }

@@ -35,17 +35,17 @@ it('applies and records independent group selections while another group is pend
   const secondSuccess = vi.fn()
   const first = useProxySelection({ onSuccess: firstSuccess })
   const second = useProxySelection({ onSuccess: secondSuccess })
-  first.changeProxy('Group A', 'Node A')
-  second.changeProxy('Group B', 'Node B')
+  first.changeProxy('Group A', 'Node A', 'pin')
+  second.changeProxy('Group B', 'Node B', 'follow')
   await vi.waitFor(() =>
-    expect(record).toHaveBeenCalledWith('Group B', 'Node B'),
+    expect(record).toHaveBeenCalledWith('Group B', 'Node B', 'follow'),
   )
   expect(selectNodeForGroup).toHaveBeenCalledTimes(2)
   expect(firstSuccess).not.toHaveBeenCalled()
   expect(secondSuccess).toHaveBeenCalledOnce()
   finishFirst()
   await vi.waitFor(() =>
-    expect(record).toHaveBeenCalledWith('Group A', 'Node A'),
+    expect(record).toHaveBeenCalledWith('Group A', 'Node A', 'pin'),
   )
   expect(firstSuccess).toHaveBeenCalledOnce()
 })

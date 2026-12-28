@@ -36,6 +36,8 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             cmd::sync_tray_proxy_selection,
             cmd::record_selected_node,
             cmd::forget_selected_node,
+            cmd::get_legacy_selection_review,
+            cmd::apply_legacy_selection_review,
             cmd::save_dns_config,
             cmd::apply_dns_config,
             cmd::set_dns_override,

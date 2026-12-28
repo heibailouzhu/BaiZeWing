@@ -27,7 +27,20 @@ pub async fn toggle_proxy_profile(profile_index: String) {
 /// report the switch as failed — but it is worth a log line, because what the profile holds is
 /// what gets re-applied the next time a core starts.
 async fn record_switched_node(group_name: &str, proxy_name: &str) {
-    if let Err(error) = crate::config::profiles::record_selected_node(group_name, proxy_name).await {
+    // The tray picks a member without stating why; infer the intent from the
+    // core snapshot, defaulting to a pin when it cannot be read.
+    let intent = match handle::Handle::mihomo().get_proxies().await {
+        Ok(snapshot) => crate::config::profiles::selection_intent_for(&snapshot, group_name, proxy_name),
+        Err(error) => {
+            logging!(
+                warn,
+                Type::Tray,
+                "未能读取内核快照判定选择意图，按固定节点记录: {error:#}"
+            );
+            crate::config::SelectionIntent::Pin
+        }
+    };
+    if let Err(error) = crate::config::profiles::record_selected_node(group_name, proxy_name, intent).await {
         logging!(
             warn,
             Type::Config,

@@ -11,7 +11,7 @@ import {
   useRecordSelection,
 } from '@/hooks/use-record-selection'
 import { useVerge } from '@/hooks/use-verge'
-import { syncTrayProxySelection } from '@/services/cmds'
+import { syncTrayProxySelection, type SelectionIntent } from '@/services/cmds'
 import { mutate } from '@/services/mutate'
 import { debugLog } from '@/utils/debug'
 
@@ -41,6 +41,7 @@ interface ProxySelectionOptions {
 interface ProxyChangeRequest {
   groupName: string
   proxyName: string
+  intent: SelectionIntent
   previousProxy?: string
   fixed?: string
 }
@@ -69,7 +70,7 @@ export const useProxySelection = (options: ProxySelectionOptions = {}) => {
 
   const executeChange = useCallback(
     async (request: ProxyChangeRequest) => {
-      const { groupName, proxyName, previousProxy, fixed } = request
+      const { groupName, proxyName, intent, previousProxy, fixed } = request
       const isFixedProxy = fixed === proxyName
       if (isFixedProxy) {
         debugLog(`[ProxySelection] 代理取消固定: ${groupName} -> ${proxyName}`)
@@ -92,7 +93,7 @@ export const useProxySelection = (options: ProxySelectionOptions = {}) => {
           await forgetSelection(groupName)
           debugLog(`[ProxySelection] 代理和状态同步完成: ${groupName}`)
         } else {
-          await recordSelection(groupName, proxyName)
+          await recordSelection(groupName, proxyName, intent)
           debugLog(
             `[ProxySelection] 代理和状态同步完成: ${groupName} -> ${proxyName}`,
           )
@@ -142,12 +143,14 @@ export const useProxySelection = (options: ProxySelectionOptions = {}) => {
     (
       groupName: string,
       proxyName: string,
+      intent: SelectionIntent,
       previousProxy?: string,
       fixed?: string,
     ) => {
       pendingRequestRef.current = {
         groupName,
         proxyName,
+        intent,
         previousProxy,
         fixed,
       }
@@ -157,9 +160,14 @@ export const useProxySelection = (options: ProxySelectionOptions = {}) => {
   )
 
   const handleSelectChange = useCallback(
-    (groupName: string, previousProxy?: string, fixed?: string) =>
+    (
+      groupName: string,
+      intent: SelectionIntent,
+      previousProxy?: string,
+      fixed?: string,
+    ) =>
       (event: { target: { value: string } }) => {
-        changeProxy(groupName, event.target.value, previousProxy, fixed)
+        changeProxy(groupName, event.target.value, intent, previousProxy, fixed)
       },
     [changeProxy],
   )
@@ -168,8 +176,9 @@ export const useProxySelection = (options: ProxySelectionOptions = {}) => {
     (
       group: { name: string; now?: string | null; fixed?: string | null },
       proxy: { name: string },
+      intent: SelectionIntent,
     ) => {
-      changeProxy(group.name, proxy.name, group.now!, group.fixed!)
+      changeProxy(group.name, proxy.name, intent, group.now!, group.fixed!)
     },
     [changeProxy],
   )

@@ -1,6 +1,6 @@
 use super::{
     PrfOption,
-    prfitem::{PrfItem, PrfSelected, normalize_profile_home_url},
+    prfitem::{PrfItem, PrfSelected, SelectionIntent, normalize_profile_home_url},
 };
 use crate::core::notify::{Refresh, announce};
 use crate::utils::retry::{RetryError, RetryPolicy, retry, retry_with_state};
@@ -532,27 +532,15 @@ fn reconcile_selected_nodes(
             plan.selected.push(selected_item.clone());
             continue;
         };
+        // Load-balance/relay groups take no manual selection, so a record for
+        // one can never be honored; drop it instead of rewriting it to the
+        // group's current member, which would invent a user choice.
         let is_selectable_group = matches!(
             &group.proxy_type,
-            ProxyType::Selector | ProxyType::URLTest | ProxyType::Fallback | ProxyType::LoadBalance
+            ProxyType::Selector | ProxyType::URLTest | ProxyType::Fallback
         );
         if !is_selectable_group {
-            let preferred_node = group
-                .now
-                .as_deref()
-                .filter(|current| node_is_available(available_nodes, current))
-                .or_else(|| node_is_available(available_nodes, node).then_some(node.as_str()));
-            if let Some(preferred_node) = preferred_node {
-                if preferred_node != node.as_str() {
-                    plan.repaired_count += 1;
-                }
-                plan.selected.push(PrfSelected {
-                    name: Some(group_name.clone()),
-                    now: Some(preferred_node.into()),
-                });
-            } else {
-                plan.repaired_count += 1;
-            }
+            plan.repaired_count += 1;
             continue;
         }
 
@@ -574,17 +562,11 @@ fn reconcile_selected_nodes(
             continue;
         }
 
+        // The recorded member is confirmed gone. Delete the record so the
+        // group returns to its subscription default (or auto selection);
+        // rewriting it to the group's current `now` would solidify an
+        // automatic choice as if the user had made it.
         plan.repaired_count += 1;
-        if let Some(current_node) = group
-            .now
-            .as_deref()
-            .filter(|current| node_is_available(available_nodes, current))
-        {
-            plan.selected.push(PrfSelected {
-                name: Some(group_name.clone()),
-                now: Some(current_node.into()),
-            });
-        }
     }
 
     plan
@@ -708,8 +690,57 @@ where
     Ok(())
 }
 
+/// Upserts one selection record. Returns whether anything changed; a record
+/// for the same node with a different intent still counts as a change.
+fn upsert_selected_node(
+    selected: &mut Vec<PrfSelected>,
+    group_name: &str,
+    node: &str,
+    intent: SelectionIntent,
+) -> bool {
+    match selected
+        .iter_mut()
+        .find(|entry| entry.name.as_deref() == Some(group_name))
+    {
+        Some(entry) => {
+            if entry.now.as_deref() == Some(node) && entry.intent == Some(intent) {
+                return false;
+            }
+            entry.now = Some(node.into());
+            entry.intent = Some(intent);
+            true
+        }
+        None => {
+            selected.push(PrfSelected {
+                name: Some(group_name.into()),
+                now: Some(node.into()),
+                intent: Some(intent),
+            });
+            true
+        }
+    }
+}
+
+/// Whether a snapshot entry is a group (it lists members) rather than a node.
+fn snapshot_entry_is_group(proxies: &Proxies, name: &str) -> bool {
+    proxies.proxies.get(name).is_some_and(|proxy| proxy.all.is_some())
+}
+
+/// Intent for a selection made without one (the tray): picking a referenced
+/// group follows it, picking a member of an auto group fixes it, anything
+/// else pins the node.
+pub(crate) fn selection_intent_for(proxies: &Proxies, group_name: &str, node: &str) -> SelectionIntent {
+    if snapshot_entry_is_group(proxies, node) {
+        return SelectionIntent::Follow;
+    }
+    match proxies.proxies.get(group_name).map(|group| &group.proxy_type) {
+        Some(ProxyType::URLTest | ProxyType::Fallback) => SelectionIntent::Fixed,
+        _ => SelectionIntent::Pin,
+    }
+}
+
 /// Records a backend-made selection so the next core start restores it.
-pub(crate) async fn record_selected_node(group_name: &str, node: &str) -> Result<()> {
+pub(crate) async fn record_selected_node(group_name: &str, node: &str, intent: SelectionIntent) -> Result<()> {
     let group_name = String::from(group_name);
     let node = String::from(node);
     persist_selected_update(true, move |mut profiles| async move {
@@ -725,20 +756,8 @@ pub(crate) async fn record_selected_node(group_name: &str, node: &str) -> Result
         };
 
         let mut selected = item.selected.clone().unwrap_or_default();
-        match selected
-            .iter_mut()
-            .find(|entry| entry.name.as_ref() == Some(&group_name))
-        {
-            Some(entry) => {
-                if entry.now.as_ref() == Some(&node) {
-                    return Ok((profiles, false));
-                }
-                entry.now = Some(node);
-            }
-            None => selected.push(PrfSelected {
-                name: Some(group_name),
-                now: Some(node),
-            }),
+        if !upsert_selected_node(&mut selected, &group_name, &node, intent) {
+            return Ok((profiles, false));
         }
         item.selected = Some(selected);
         profiles.save_file().await?;
@@ -776,6 +795,228 @@ pub(crate) async fn forget_selected_node(group_name: &str) -> Result<()> {
         Ok((profiles, true))
     })
     .await
+}
+
+/// One legacy record the user is asked about: the group is pinned to `node`
+/// but contains a referenced group it could follow instead.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LegacySelectionItem {
+    pub group: std::string::String,
+    pub node: std::string::String,
+    pub follow_target: std::string::String,
+}
+
+/// Legacy records of one profile awaiting a one-time follow-or-pin decision.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LegacySelectionReview {
+    pub profile_uid: std::string::String,
+    pub items: Vec<LegacySelectionItem>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LegacySelectionDecision {
+    pub group: std::string::String,
+    pub restore_follow: bool,
+}
+
+/// Built-in policies a user may deliberately pin a group to; never reviewed.
+const BUILTIN_POLICIES: &[&str] = &["DIRECT", "REJECT", "REJECT-DROP", "PASS", "PASS-RULE", "COMPATIBLE"];
+
+/// Records that could be legacy pins, judged from the record alone. The
+/// snapshot decides the rest, so this also gates fetching one.
+fn legacy_record_may_be_candidate(entry: &PrfSelected) -> bool {
+    entry.intent.is_none()
+        && entry.name.as_deref().is_some_and(|name| name != "GLOBAL")
+        && entry
+            .now
+            .as_deref()
+            .is_some_and(|node| !BUILTIN_POLICIES.contains(&node))
+}
+
+/// Legacy pin candidates in `selected`, or `None` when the snapshot cannot
+/// judge them yet (a candidate group is missing or still loading), in which
+/// case the review is deferred rather than guessed.
+fn legacy_selection_candidates(selected: &[PrfSelected], proxies: &Proxies) -> Option<Vec<LegacySelectionItem>> {
+    let mut seen_groups = HashSet::new();
+    let mut unique_selected = selected
+        .iter()
+        .rev()
+        .filter(|entry| entry.name.as_ref().is_some_and(|name| seen_groups.insert(name.clone())))
+        .collect::<Vec<_>>();
+    unique_selected.reverse();
+
+    let mut items = Vec::new();
+    for entry in unique_selected {
+        if !legacy_record_may_be_candidate(entry) {
+            continue;
+        }
+        let (Some(group_name), Some(node)) = (&entry.name, &entry.now) else {
+            continue;
+        };
+        let Some(group) = proxies.proxies.get(group_name.as_str()) else {
+            return None;
+        };
+        let Some(members) = group.all.as_deref().filter(|members| !members.is_empty()) else {
+            return None;
+        };
+        if !matches!(group.proxy_type, ProxyType::Selector) {
+            continue;
+        }
+        // Already following a referenced group, or the record no longer
+        // names a member (reconcile prunes those): nothing to review.
+        if snapshot_entry_is_group(proxies, node) || !node_is_available(members, node) {
+            continue;
+        }
+        let Some(follow_target) = members.iter().find(|member| snapshot_entry_is_group(proxies, member)) else {
+            continue;
+        };
+        items.push(LegacySelectionItem {
+            group: group_name.to_string(),
+            node: node.to_string(),
+            follow_target: follow_target.clone(),
+        });
+    }
+    Some(items)
+}
+
+/// The current profile's legacy review, if any records need a decision.
+pub(crate) async fn legacy_selection_review() -> Result<Option<LegacySelectionReview>> {
+    let profiles = Config::profiles().await.data_arc();
+    let Some(current) = profiles.current.clone() else {
+        return Ok(None);
+    };
+    let selected = profiles
+        .get_item(&current)
+        .map(|item| item.selected.clone().unwrap_or_default())
+        .unwrap_or_default();
+    if !selected.iter().any(legacy_record_may_be_candidate) {
+        return Ok(None);
+    }
+    let snapshot = match fetch_proxies_with_timeout().await {
+        Ok(snapshot) => snapshot,
+        Err(error) => {
+            logging!(warn, Type::Config, "deferring legacy selection review: {error:#}");
+            return Ok(None);
+        }
+    };
+    let Some(items) = legacy_selection_candidates(&selected, &snapshot).filter(|items| !items.is_empty()) else {
+        return Ok(None);
+    };
+    Ok(Some(LegacySelectionReview {
+        profile_uid: current.to_string(),
+        items,
+    }))
+}
+
+/// Applies follow-or-pin decisions from a legacy review. The core is switched
+/// before the record is written so its store-selected cache cannot resurrect
+/// the old pin on the next start.
+pub(crate) async fn apply_legacy_selection_review(
+    profile_uid: &str,
+    decisions: Vec<LegacySelectionDecision>,
+) -> Result<()> {
+    let profiles = Config::profiles().await.data_arc();
+    if profiles.current.as_deref() != Some(profile_uid) {
+        bail!("legacy selection review is for a profile that is no longer current");
+    }
+    let selected = profiles
+        .get_item(profile_uid)
+        .map(|item| item.selected.clone().unwrap_or_default())
+        .unwrap_or_default();
+    let snapshot = fetch_proxies_with_timeout().await?;
+    let Some(candidates) = legacy_selection_candidates(&selected, &snapshot) else {
+        bail!("proxy groups are still loading; try the legacy selection review again");
+    };
+
+    let decisions: HashMap<&str, bool> = decisions
+        .iter()
+        .map(|decision| (decision.group.as_str(), decision.restore_follow))
+        .collect();
+    let mut applied: Vec<(LegacySelectionItem, bool)> = Vec::new();
+    let mut failed: Vec<std::string::String> = Vec::new();
+    for candidate in candidates {
+        let Some(&restore_follow) = decisions.get(candidate.group.as_str()) else {
+            continue;
+        };
+        let target = if restore_follow {
+            &candidate.follow_target
+        } else {
+            &candidate.node
+        };
+        let group_name = String::from(candidate.group.as_str());
+        let target = String::from(target.as_str());
+        match select_node_with_timeout(&group_name, &target).await {
+            Ok(()) => applied.push((candidate, restore_follow)),
+            Err(error) => {
+                logging!(error, Type::Config, "{error:#}");
+                failed.push(candidate.group.clone());
+            }
+        }
+    }
+
+    if !applied.is_empty() {
+        let profile_uid = String::from(profile_uid);
+        persist_selected_update(true, move |mut profiles| async move {
+            if profiles.current.as_ref() != Some(&profile_uid) {
+                bail!("legacy selection review is for a profile that is no longer current");
+            }
+            let Some(item) = profiles
+                .items
+                .as_mut()
+                .and_then(|items| items.iter_mut().find(|item| item.uid.as_ref() == Some(&profile_uid)))
+            else {
+                return Ok((profiles, false));
+            };
+            let mut selected = item.selected.clone().unwrap_or_default();
+            let mut changed = false;
+            for (candidate, restore_follow) in &applied {
+                // Only settle the record the review judged; a newer choice
+                // made meanwhile carries its own intent and stands.
+                let still_legacy = selected.iter().any(|entry| {
+                    entry.name.as_deref() == Some(candidate.group.as_str())
+                        && entry.now.as_deref() == Some(candidate.node.as_str())
+                        && entry.intent.is_none()
+                });
+                if !still_legacy {
+                    continue;
+                }
+                let (node, intent) = if *restore_follow {
+                    (candidate.follow_target.as_str(), SelectionIntent::Follow)
+                } else {
+                    (candidate.node.as_str(), SelectionIntent::Pin)
+                };
+                changed |= upsert_selected_node(&mut selected, &candidate.group, node, intent);
+            }
+            if !changed {
+                return Ok((profiles, false));
+            }
+            item.selected = Some(selected);
+            profiles.save_file().await?;
+            Ok((profiles, true))
+        })
+        .await?;
+        announce(Refresh::Clash);
+        if let Err(error) = Tray::global().update_menu().await {
+            logging!(
+                warn,
+                Type::Config,
+                "failed to update tray menu after legacy selection review: {error:#}"
+            );
+        }
+    }
+
+    if failed.is_empty() {
+        Ok(())
+    } else {
+        bail!(
+            "failed to switch {} group(s) in the core: {}",
+            failed.len(),
+            failed.join(", ")
+        )
+    }
 }
 
 async fn persist_reconciled_selected(
@@ -1203,6 +1444,14 @@ mod tests {
         PrfSelected {
             name: Some(group.into()),
             now: Some(node.into()),
+            intent: None,
+        }
+    }
+
+    fn selected_with_intent(group: &str, node: &str, intent: SelectionIntent) -> PrfSelected {
+        PrfSelected {
+            intent: Some(intent),
+            ..selected(group, node)
         }
     }
 
@@ -1293,10 +1542,12 @@ mod tests {
             PrfSelected {
                 name: Some("Proxy".into()),
                 now: None,
+                intent: None,
             },
             PrfSelected {
                 name: None,
                 now: Some("Node A".into()),
+                intent: None,
             },
         ];
 
@@ -1366,11 +1617,13 @@ mod tests {
     }
 
     #[test]
-    fn replaces_missing_node_with_valid_current_node() {
+    fn deletes_record_instead_of_solidifying_current_node() {
+        // The recorded member is gone; rewriting the record to the group's
+        // current `now` would turn an automatic choice into a fake pin.
         let snapshot = proxies(vec![("group", &["current"], Some("current"))]);
         let plan = reconcile_selected_nodes(&[selected("group", "renamed-node")], Some(&snapshot), &snapshot);
 
-        assert_eq!(plan.selected, vec![selected("group", "current")]);
+        assert!(plan.selected.is_empty());
         assert!(plan.activations.is_empty());
         assert_eq!(plan.repaired_count, 1);
     }
@@ -1383,7 +1636,7 @@ mod tests {
         ]);
         let plan = reconcile_selected_nodes(&[selected("group", "other-node")], Some(&snapshot), &snapshot);
 
-        assert_eq!(plan.selected, vec![selected("group", "current")]);
+        assert!(plan.selected.is_empty());
         assert!(plan.activations.is_empty());
         assert_eq!(plan.repaired_count, 1);
     }
@@ -1405,7 +1658,10 @@ mod tests {
 
         let plan = reconcile_selected_nodes(&[selected("group", "saved")], None, &snapshot);
 
-        assert_eq!(plan.selected, vec![selected("group", "current")]);
+        assert!(
+            plan.selected.is_empty(),
+            "the record is dropped, not rewritten to `now`"
+        );
         assert!(plan.activations.is_empty());
         assert_eq!(plan.repaired_count, 1);
     }
@@ -1499,6 +1755,210 @@ mod tests {
                 ("second-group".into(), "new".into()),
                 ("first-group".into(), "replacement".into()),
             ]
+        );
+    }
+
+    fn typed_proxies(entries: Vec<(&str, ProxyType, Option<&[&str]>, Option<&str>)>) -> Proxies {
+        Proxies {
+            proxies: entries
+                .into_iter()
+                .map(|(name, proxy_type, all, now)| {
+                    (
+                        name.to_owned(),
+                        Proxy {
+                            name: name.to_owned(),
+                            all: all.map(|nodes| nodes.iter().map(|node| (*node).to_owned()).collect()),
+                            now: now.map(str::to_owned),
+                            proxy_type,
+                            ..Proxy::default()
+                        },
+                    )
+                })
+                .collect::<HashMap<_, _>>(),
+        }
+    }
+
+    #[test]
+    fn upsert_updates_intent_even_for_the_same_node() {
+        let mut selections = vec![selected("group", "node")];
+
+        assert!(upsert_selected_node(
+            &mut selections,
+            "group",
+            "node",
+            SelectionIntent::Pin
+        ));
+        assert_eq!(
+            selections,
+            vec![selected_with_intent("group", "node", SelectionIntent::Pin)]
+        );
+        assert!(!upsert_selected_node(
+            &mut selections,
+            "group",
+            "node",
+            SelectionIntent::Pin
+        ));
+        assert!(upsert_selected_node(
+            &mut selections,
+            "group",
+            "MAIN",
+            SelectionIntent::Follow
+        ));
+        assert_eq!(
+            selections,
+            vec![selected_with_intent("group", "MAIN", SelectionIntent::Follow)]
+        );
+    }
+
+    #[test]
+    fn tray_intent_follows_group_refs_and_fixes_auto_groups() {
+        let snapshot = typed_proxies(vec![
+            ("MAIN", ProxyType::Selector, Some(&["node-a"]), Some("node-a")),
+            ("SUB", ProxyType::Selector, Some(&["MAIN", "node-a"]), Some("MAIN")),
+            ("AUTO", ProxyType::URLTest, Some(&["node-a", "node-b"]), Some("node-a")),
+            ("FB", ProxyType::Fallback, Some(&["node-a"]), Some("node-a")),
+            ("node-a", ProxyType::Direct, None, None),
+        ]);
+
+        assert_eq!(selection_intent_for(&snapshot, "SUB", "MAIN"), SelectionIntent::Follow);
+        assert_eq!(selection_intent_for(&snapshot, "SUB", "node-a"), SelectionIntent::Pin);
+        assert_eq!(
+            selection_intent_for(&snapshot, "AUTO", "node-b"),
+            SelectionIntent::Fixed
+        );
+        assert_eq!(selection_intent_for(&snapshot, "FB", "node-a"), SelectionIntent::Fixed);
+        assert_eq!(
+            selection_intent_for(&snapshot, "missing", "node-a"),
+            SelectionIntent::Pin
+        );
+    }
+
+    #[test]
+    fn a_fixed_auto_group_member_gone_is_deleted_not_solidified() {
+        let snapshot = typed_proxies(vec![("AUTO", ProxyType::URLTest, Some(&["current"]), Some("current"))]);
+        let saved = vec![selected_with_intent("AUTO", "gone", SelectionIntent::Fixed)];
+
+        let plan = reconcile_selected_nodes(&saved, Some(&snapshot), &snapshot);
+
+        assert!(plan.selected.is_empty(), "deleting the record restores auto selection");
+        assert!(plan.activations.is_empty());
+        assert_eq!(plan.repaired_count, 1);
+    }
+
+    #[test]
+    fn a_load_balance_record_is_deleted_not_solidified() {
+        let snapshot = typed_proxies(vec![(
+            "LB",
+            ProxyType::LoadBalance,
+            Some(&["current", "saved"]),
+            Some("current"),
+        )]);
+
+        let plan = reconcile_selected_nodes(&[selected("LB", "saved")], None, &snapshot);
+
+        assert!(plan.selected.is_empty());
+        assert!(plan.activations.is_empty());
+        assert_eq!(plan.repaired_count, 1);
+    }
+
+    fn legacy_snapshot() -> Proxies {
+        typed_proxies(vec![
+            ("MAIN", ProxyType::Selector, Some(&["node-a", "node-b"]), Some("node-a")),
+            (
+                "SUB",
+                ProxyType::Selector,
+                Some(&["MAIN", "node-a", "node-b"]),
+                Some("node-b"),
+            ),
+            ("FLAT", ProxyType::Selector, Some(&["node-a", "node-b"]), Some("node-a")),
+            (
+                "MIXED",
+                ProxyType::Selector,
+                Some(&["node-a", "MAIN", "node-b"]),
+                Some("node-b"),
+            ),
+            (
+                "SUB2",
+                ProxyType::Selector,
+                Some(&["MAIN", "DIRECT", "node-a"]),
+                Some("DIRECT"),
+            ),
+            ("AUTO", ProxyType::URLTest, Some(&["MAIN", "node-a"]), Some("node-a")),
+            ("GLOBAL", ProxyType::Selector, Some(&["MAIN", "node-a"]), Some("node-a")),
+            ("node-a", ProxyType::Direct, None, None),
+            ("node-b", ProxyType::Direct, None, None),
+            ("DIRECT", ProxyType::Direct, None, None),
+        ])
+    }
+
+    #[test]
+    fn legacy_review_lists_nested_and_mixed_pins_only() {
+        let saved = vec![
+            selected("SUB", "node-b"),
+            selected("MIXED", "node-b"),
+            selected("FLAT", "node-a"),
+        ];
+
+        assert_eq!(
+            legacy_selection_candidates(&saved, &legacy_snapshot()),
+            Some(vec![
+                LegacySelectionItem {
+                    group: "SUB".to_owned(),
+                    node: "node-b".to_owned(),
+                    follow_target: "MAIN".to_owned(),
+                },
+                LegacySelectionItem {
+                    group: "MIXED".to_owned(),
+                    node: "node-b".to_owned(),
+                    follow_target: "MAIN".to_owned(),
+                },
+            ])
+        );
+    }
+
+    #[test]
+    fn legacy_review_excludes_builtins_intents_global_and_auto_groups() {
+        let saved = vec![
+            selected("SUB2", "DIRECT"),
+            selected_with_intent("SUB", "node-b", SelectionIntent::Pin),
+            selected("GLOBAL", "node-a"),
+            selected("AUTO", "node-a"),
+            selected("MIXED", "MAIN"),
+        ];
+
+        assert_eq!(legacy_selection_candidates(&saved, &legacy_snapshot()), Some(vec![]));
+    }
+
+    #[test]
+    fn legacy_review_defers_on_an_incomplete_snapshot() {
+        let saved = vec![selected("SUB", "node-b")];
+
+        assert_eq!(legacy_selection_candidates(&saved, &proxies(vec![])), None);
+        let unloaded = typed_proxies(vec![("SUB", ProxyType::Selector, Some(&[]), None)]);
+        assert_eq!(legacy_selection_candidates(&saved, &unloaded), None);
+    }
+
+    #[test]
+    fn legacy_review_follow_target_is_the_first_group_reference() {
+        let snapshot = typed_proxies(vec![
+            ("MAIN", ProxyType::Selector, Some(&["node-a"]), Some("node-a")),
+            ("OTHER", ProxyType::Selector, Some(&["node-a"]), Some("node-a")),
+            (
+                "SUB",
+                ProxyType::Selector,
+                Some(&["node-a", "OTHER", "MAIN"]),
+                Some("node-a"),
+            ),
+            ("node-a", ProxyType::Direct, None, None),
+        ]);
+
+        assert_eq!(
+            legacy_selection_candidates(&[selected("SUB", "node-a")], &snapshot),
+            Some(vec![LegacySelectionItem {
+                group: "SUB".to_owned(),
+                node: "node-a".to_owned(),
+                follow_target: "OTHER".to_owned(),
+            }])
         );
     }
 }

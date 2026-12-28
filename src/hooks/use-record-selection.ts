@@ -1,6 +1,10 @@
 import { useCallback } from 'react'
 
-import { forgetSelectedNode, recordSelectedNode } from '@/services/cmds'
+import {
+  forgetSelectedNode,
+  recordSelectedNode,
+  type SelectionIntent,
+} from '@/services/cmds'
 import { mutate } from '@/services/mutate'
 
 /**
@@ -8,16 +12,19 @@ import { mutate } from '@/services/mutate'
  * Send only the changed pair so concurrent selections merge against fresh backend state.
  */
 export const useRecordSelection = () => {
-  return useCallback(async (groupName: string, proxyName: string) => {
-    try {
-      await mutate(() => recordSelectedNode(groupName, proxyName), {
-        id: `persist-selected-node:${groupName}`,
-        errorNotice: false,
-      })
-    } catch (error) {
-      console.error('[Selection] 保存代理选择失败:', error)
-    }
-  }, [])
+  return useCallback(
+    async (groupName: string, proxyName: string, intent: SelectionIntent) => {
+      try {
+        await mutate(() => recordSelectedNode(groupName, proxyName, intent), {
+          id: `persist-selected-node:${groupName}`,
+          errorNotice: false,
+        })
+      } catch (error) {
+        console.error('[Selection] 保存代理选择失败:', error)
+      }
+    },
+    [],
+  )
 }
 
 export const useForgetSelection = () => {

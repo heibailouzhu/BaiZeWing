@@ -72,6 +72,31 @@ pub struct PrfItem {
     pub file_data: Option<String>,
 }
 
+/// Why a selection record points where it does: following a referenced group,
+/// pinned to a concrete node, or fixing an auto (url-test/fallback) group.
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq, specta::Type)]
+#[serde(rename_all = "lowercase")]
+pub enum SelectionIntent {
+    Follow,
+    Pin,
+    Fixed,
+}
+
+fn deserialize_selection_intent<'de, D>(deserializer: D) -> Result<Option<SelectionIntent>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    // Records written before intents existed have no field; an unrecognized
+    // value must not fail the whole profiles file either — both read as unknown.
+    let raw = Option::<std::string::String>::deserialize(deserializer)?;
+    Ok(match raw.as_deref() {
+        Some("follow") => Some(SelectionIntent::Follow),
+        Some("pin") => Some(SelectionIntent::Pin),
+        Some("fixed") => Some(SelectionIntent::Fixed),
+        _ => None,
+    })
+}
+
 #[derive(Default, Debug, Clone, Deserialize, Serialize, PartialEq, Eq, specta::Type)]
 #[serde(default)]
 pub struct PrfSelected {
@@ -79,6 +104,12 @@ pub struct PrfSelected {
     pub name: Option<String>,
     #[specta(type = Option<std::string::String>)]
     pub now: Option<String>,
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_selection_intent"
+    )]
+    #[specta(type = Option<SelectionIntent>)]
+    pub intent: Option<SelectionIntent>,
 }
 
 #[derive(Default, Debug, Clone, Copy, Deserialize, Serialize, specta::Type)]
